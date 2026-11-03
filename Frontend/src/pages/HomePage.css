@@ -1,0 +1,881 @@
+/* ==========================================================================
+   TRANG TỔNG QUAN (HOME / OVERVIEW DASHBOARD) - MODERN AGRITECH DESIGN SYSTEM
+   ========================================================================== */
+
+.home-dashboard-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding-bottom: 60px;
+  color: var(--text, #1e293b);
+  font-family: inherit;
+}
+
+/* ── 1. HERO BANNER ── */
+.home-hero-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
+  background: linear-gradient(135deg, #064e3b 0%, #065f46 55%, #0f766e 100%);
+  color: #ffffff;
+  padding: 34px 38px;
+  border-radius: 20px;
+  box-shadow: 0 12px 32px -6px rgba(6, 78, 59, 0.35);
+  position: relative;
+  overflow: hidden;
+}
+
+.home-hero-banner::after {
+  content: "🌿";
+  position: absolute;
+  right: 28px;
+  bottom: -25px;
+  font-size: 140px;
+  opacity: 0.12;
+  pointer-events: none;
+  line-height: 1;
+}
+
+.home-banner-left {
+  max-width: 720px;
+  z-index: 1;
+}
+
+.home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  color: #a7f3d0;
+  margin-bottom: 10px;
+}
+
+.home-eyebrow span.pulse-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+  animation: home-pulse 2s infinite;
+}
+
+@keyframes home-pulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+  70% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+.home-banner-title {
+  font-size: 32px;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0 0 10px 0;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+}
+
+.home-banner-desc {
+  font-size: 14.5px;
+  color: #d1fae5;
+  margin: 0;
+  line-height: 1.6;
+}
+
+/* Hộp tra cứu & Quét QR siêu tốc trên Banner */
+.home-banner-trace-box {
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 18px 22px;
+  border-radius: 16px;
+  min-width: 380px;
+  max-width: 440px;
+  z-index: 1;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.home-trace-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #a7f3d0;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 10px;
+}
+
+.home-trace-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.home-trace-input {
+  flex: 1;
+  background: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  color: #1e293b;
+  outline: none;
+  transition: all 0.2s;
+}
+
+.home-trace-input:focus {
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.4);
+}
+
+.home-trace-btn-qr {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.home-trace-btn-qr:hover {
+  background: rgba(255, 255, 255, 0.35);
+  transform: translateY(-1px);
+}
+
+.home-trace-btn-submit {
+  background: #10b981;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+}
+
+.home-trace-btn-submit:hover {
+  background: #059669;
+  transform: translateY(-1px);
+}
+
+/* ── 2. LƯỚI 5 THẺ KPI TOÀN CẢNH (EXECUTIVE METRIC GRID) ── */
+.home-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+}
+
+.home-kpi-card {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px 18px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.03);
+  transition: all 0.25s ease;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  position: relative;
+  overflow: hidden;
+}
+
+.home-kpi-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.07);
+  border-color: #cbd5e1;
+}
+
+.home-kpi-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: transparent;
+  transition: background 0.2s;
+}
+
+.home-kpi-card:hover::after {
+  background: #10b981;
+}
+
+.home-kpi-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.home-kpi-icon.emerald { background: #d1fae5; color: #059669; }
+.home-kpi-icon.blue    { background: #dbeafe; color: #2563eb; }
+.home-kpi-icon.amber   { background: #fef3c7; color: #d97706; }
+.home-kpi-icon.rose    { background: #fee2e2; color: #dc2626; }
+.home-kpi-icon.indigo  { background: #e0e7ff; color: #4f46e5; }
+
+.home-kpi-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-kpi-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-kpi-value {
+  font-size: 26px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.15;
+}
+
+.home-kpi-value.alert-danger {
+  color: #dc2626;
+}
+
+.home-kpi-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 3. DẢI CẢM BIẾN IOT THỜI GIAN THỰC (LIVE IOT SENSOR DIAL STRIP) ── */
+.home-sensor-strip-card {
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 22px 26px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+}
+
+.home-sensor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.home-sensor-title-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ecfdf5;
+  color: #059669;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid #a7f3d0;
+}
+
+.home-live-tag span.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: home-pulse 1.8s infinite;
+}
+
+.home-sensor-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.home-sensor-link {
+  font-size: 13px;
+  font-weight: 700;
+  color: #059669;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: gap 0.2s;
+}
+
+.home-sensor-link:hover {
+  gap: 8px;
+  color: #047857;
+}
+
+.home-sensor-dials-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.home-sensor-dial {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: all 0.2s;
+}
+
+.home-sensor-dial:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+.home-dial-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.home-dial-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-dial-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.home-dial-status-pill.optimal { background: #d1fae5; color: #065f46; }
+.home-dial-status-pill.warning { background: #fee2e2; color: #991b1b; }
+.home-dial-status-pill.normal  { background: #e0f2fe; color: #075985; }
+
+.home-dial-val-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.home-dial-num {
+  font-size: 28px;
+  font-weight: 800;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.home-dial-unit {
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.home-dial-progress-track {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.home-dial-progress-fill {
+  height: 100%;
+  border-radius: 6px;
+  transition: width 0.5s ease-out;
+}
+
+.home-dial-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* ── 4. TRUNG TÂM TÁC NGHIỆP 2 CỘT (OPERATIONS CENTER) ── */
+.home-ops-columns {
+  display: grid;
+  grid-template-columns: 1.25fr 0.95fr;
+  gap: 22px;
+}
+
+.home-ops-card {
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 24px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+}
+
+.home-ops-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 14px;
+}
+
+.home-ops-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.home-ops-link {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #059669;
+  text-decoration: none;
+}
+
+.home-ops-link:hover {
+  text-decoration: underline;
+}
+
+/* Danh sách vụ mùa active */
+.home-cycle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-cycle-item {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px 16px;
+  transition: all 0.2s;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-cycle-item:hover {
+  border-color: #a7f3d0;
+  background: #f0fdf4;
+}
+
+.home-ci-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.home-ci-code {
+  font-size: 11px;
+  font-weight: 800;
+  color: #059669;
+  background: #ecfdf5;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #a7f3d0;
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+.home-ci-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.home-ci-loc {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.home-ci-stage-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #065f46;
+  background: #d1fae5;
+  padding: 4px 10px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+/* Thanh tiến trình sinh trưởng 6 giai đoạn mini */
+.home-ci-progress-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-ci-progress-track {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.home-ci-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+  border-radius: 6px;
+}
+
+.home-ci-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #64748b;
+  border-top: 1px solid #f1f5f9;
+  padding-top: 8px;
+}
+
+/* Cột phải: Cảnh báo & Hoạt động gần đây */
+.home-alerts-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.home-alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fee2e2;
+}
+
+.home-alert-item.critical {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.home-alert-item.warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.home-alert-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.home-alert-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-alert-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #991b1b;
+  margin: 0 0 2px 0;
+}
+
+.home-alert-desc {
+  font-size: 12px;
+  color: #7f1d1d;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.home-alert-action-btn {
+  background: #ffffff;
+  border: 1px solid #fca5a5;
+  color: #dc2626;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 8px;
+  text-decoration: none;
+  white-space: nowrap;
+  align-self: center;
+  transition: all 0.2s;
+}
+
+.home-alert-action-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+/* Hoạt động chăm sóc gần đây */
+.home-care-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-care-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+.home-care-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-care-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.home-care-info strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.home-care-info small {
+  color: #64748b;
+  font-size: 11.5px;
+}
+
+.home-care-right {
+  text-align: right;
+}
+
+.home-care-right strong {
+  display: block;
+  font-size: 12px;
+  color: #059669;
+}
+
+.home-care-right small {
+  font-size: 11px;
+  color: #94a3b8;
+  font-family: monospace;
+}
+
+/* Empty State */
+.home-empty-box {
+  padding: 24px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px dashed #cbd5e1;
+}
+
+/* ── 5. BẢN ĐỒ QUY TRÌNH NGHIỆP VỤ 6 BƯỚC (WORKFLOW HUB) ── */
+.home-workflow-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.home-section-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-section-eyebrow {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #059669;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+
+.home-section-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.home-workflow-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.home-wf-card {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 22px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.03);
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.25s ease;
+}
+
+.home-wf-card:hover {
+  transform: translateY(-4px);
+  border-color: #a7f3d0;
+  box-shadow: 0 10px 28px rgba(6, 78, 59, 0.08);
+}
+
+.home-wf-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.home-wf-step {
+  font-size: 12px;
+  font-weight: 800;
+  color: #059669;
+  background: #ecfdf5;
+  padding: 3px 10px;
+  border-radius: 10px;
+  border: 1px solid #a7f3d0;
+}
+
+.home-wf-icon {
+  font-size: 26px;
+}
+
+.home-wf-body h4 {
+  margin: 0 0 6px 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.home-wf-body p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.home-wf-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #059669;
+  border-top: 1px solid #f1f5f9;
+  padding-top: 12px;
+}
+
+.home-wf-arrow {
+  transition: transform 0.2s;
+}
+
+.home-wf-card:hover .home-wf-arrow {
+  transform: translateX(4px);
+}
+
+/* ── RESPONSIVE ADAPTATIONS ── */
+@media (max-width: 1200px) {
+  .home-kpi-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .home-sensor-dials-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .home-ops-columns {
+    grid-template-columns: 1fr;
+  }
+  .home-workflow-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .home-hero-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 26px 22px;
+  }
+  .home-banner-trace-box {
+    min-width: 100%;
+    max-width: 100%;
+  }
+  .home-banner-title {
+    font-size: 26px;
+  }
+  .home-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .home-workflow-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .home-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .home-sensor-dials-grid {
+    grid-template-columns: 1fr;
+  }
+  .home-trace-form {
+    flex-direction: column;
+  }
+  .home-trace-btn-submit {
+    width: 100%;
+  }
+}
