@@ -15,7 +15,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import { CartProvider } from "./context/CartContext";
+// CartProvider (Version 02)
+const CartProvider = ({ children }) => <>{children}</>;
 import ProtectedRoute from "./components/common/ProtectedRoute";
 
 // Internal Farm Workspace Pages
@@ -24,26 +25,33 @@ import GreenhousePage from "./pages/GreenhousePage";
 import CropCyclePage from "./pages/CropCyclePage";
 import CarePage from "./pages/CarePage";
 import EnvironmentPage from "./pages/EnvironmentPage";
-import ProductPage from "./pages/ProductPage";
-import TraceabilityPage from "./pages/TraceabilityPage";
+import ProfilePage from "./pages/ProfilePage";
+const Version02Placeholder = ({ title = "Tính năng phiên bản 02" }) => (
+  <div style={{ padding: "60px 24px", textAlign: "center", color: "#64748b" }}>
+    <div style={{ fontSize: "48px", marginBottom: "16px" }}>🌿</div>
+    <h2 style={{ fontSize: "20px", fontWeight: "600", color: "#1e293b", marginBottom: "8px" }}>{title}</h2>
+    <p style={{ fontSize: "14px", maxWidth: "500px", margin: "0 auto" }}>Phân hệ này nằm trong lộ trình phát triển của Version 02.</p>
+  </div>
+);
+const ProductPage = () => <Version02Placeholder title="Kho Sản Phẩm (Version 02)" />;
 import LoginPage from "./pages/LoginPage";
 import NotificationBell from "./pages/NotificationBell";
 import UserDropdown from "./pages/UserDropdown";
 import UserManagementPage from "./pages/UserManagementPage";
 import ForbiddenPage from "./pages/ForbiddenPage";
-import ReportsPage from "./pages/ReportsPage";
-import FloatingChatbot from "./components/chatbot/FloatingChatbot";
+const TraceabilityPage = () => <Version02Placeholder title="Truy Xuất Nguồn Gốc (Version 02)" />;
+const ReportsPage = () => <Version02Placeholder title="Báo Cáo & Thống Kê (Version 02)" />;
 import TopLoadingBar from "./components/common/TopLoadingBar";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 
 // Customer E-Commerce Layout & Pages
-import CustomerLayout from "./layouts/CustomerLayout";
-import CustomerHomePage from "./pages/customer/CustomerHomePage";
-import AboutPage from "./pages/customer/AboutPage";
-import ShopPage from "./pages/customer/ShopPage";
-import ProductDetailPage from "./pages/customer/ProductDetailPage";
-import ContactPage from "./pages/customer/ContactPage";
-import CustomerProfilePage from "./pages/customer/CustomerProfilePage";
+const CustomerLayout = () => <Outlet />;
+const CustomerHomePage = () => <Navigate to="/workspace" replace />;
+const AboutPage = () => <Version02Placeholder title="Giới Thiệu (Version 02)" />;
+const ShopPage = () => <Version02Placeholder title="Cửa Hàng (Version 02)" />;
+const ProductDetailPage = () => <Version02Placeholder title="Chi Tiết Sản Phẩm (Version 02)" />;
+const ContactPage = () => <Version02Placeholder title="Liên Hệ (Version 02)" />;
+const CustomerProfilePage = () => <ProfilePage />;
 
 function LogoutModal({ onConfirm, onCancel }) {
   return (
