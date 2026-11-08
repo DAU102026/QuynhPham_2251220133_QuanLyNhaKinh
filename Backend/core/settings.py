@@ -31,16 +31,19 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
 
-    # Custom Greenhouse Apps
+    # Custom Greenhouse Apps (Version 01)
     'apps.users',
     'apps.greenhouses',
     'apps.cultivation',
     'apps.environment',
-    'apps.products',
-    'apps.traceability',
     'apps.notifications',
-    'apps.ai_assistant',
 ]
+
+# Tự động nạp các phân hệ Version 02 khi được thêm vào thư mục apps
+for _v2_app in ['apps.products', 'apps.traceability', 'apps.ai_assistant']:
+    _app_folder = BASE_DIR / _v2_app.replace('.', '/')
+    if _app_folder.exists():
+        INSTALLED_APPS.append(_v2_app)
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # Bắt buộc đặt trên cùng để xử lý CORS preflight
