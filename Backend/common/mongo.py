@@ -38,24 +38,15 @@ def init_mongo_connection():
         )
         logger.info(f"✅ Đã kết nối thành công tới MongoDB: {db_name}")
 
-        # Tự động nạp các Document models vào MongoEngine Registry
+        # Tự động nạp toàn bộ Document models vào MongoEngine Registry
+        # để giải quyết triệt để lỗi NotRegistered khi giải mã ReferenceField
         from apps.users.models import User
         from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
         from apps.cultivation.models import Vegetable, SeedBatch, CropCycle, CareTask
+        from apps.products.models import Product, Category
         from apps.environment.models import SensorReading, Alert
         from apps.notifications.models import Notification
-        from apps.environment.models import SensorReading, Alert
-        from apps.notifications.models import Notification
-
-        try:
-            from apps.products.models import Product, Category
-        except ImportError:
-            pass
-
-        try:
-            from apps.ai_assistant.models import PestObservation, ChatSession
-        except ImportError:
-            pass
+        from apps.ai_assistant.models import PestObservation, ChatSession
 
         return connection
     except Exception as e:
@@ -68,18 +59,15 @@ def ensure_database_indexes():
         from apps.users.models import User
         from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
         from apps.cultivation.models import Vegetable, SeedBatch, CropCycle, CareTask
+        from apps.products.models import Product, Category
         from apps.environment.models import SensorReading, Alert
         from apps.notifications.models import Notification
+
         models = [
             User, Greenhouse, GreenhouseCage, Bed,
             Vegetable, SeedBatch, CropCycle, CareTask,
-            SensorReading, Alert, Notification
+            Product, Category, SensorReading, Alert, Notification
         ]
-        try:
-            from apps.products.models import Product, Category
-            models.extend([Product, Category])
-        except ImportError:
-            pass
         created = 0
         for m in models:
             try:
