@@ -684,17 +684,18 @@ class YoloDiseaseDetector:
         # 2. Fungal mycelium / white mold / grey powdery patch
         is_fungal_mold = (mean_s < 45) and (mean_v > 125)
 
-        # 3. Scab / necrotic crust / chlorotic lesion with significant contrast
+        # 3. Scab / necrotic crust / chlorotic lesion with significant contrast or early mosaic
         v_channel = crop_hsv[:, :, 2]
         v_std = np.std(v_channel)
-        has_necrotic_contrast = (v_std > 20.0) and (mean_v < 90 or mean_s < 60 or np.mean(r > b + 15))
+        is_chlorotic = (15 <= mean_h <= 34) and (mean_s > 50) and (mean_v > 75)
+        has_necrotic_contrast = (v_std > 16.0) and (mean_v < 110 or mean_s < 70 or np.mean(r > b + 12))
 
-        # Natural healthy green/olive rind or natural thorns without necrosis:
-        is_healthy_rind = (25 < mean_h < 85) and (mean_s > 45) and (mean_v > 80) and (v_std < 24.0) and not is_dark_rot
+        # Natural healthy green rind or natural thorns without chlorosis or necrosis:
+        is_healthy_rind = (36 <= mean_h <= 85) and (mean_s > 55) and (mean_v > 80) and (v_std < 18.0) and not is_dark_rot and not is_chlorotic
         if is_healthy_rind:
             return False
 
-        return bool(is_dark_rot or is_fungal_mold or has_necrotic_contrast)
+        return bool(is_dark_rot or is_fungal_mold or is_chlorotic or has_necrotic_contrast)
 
     def classify_plant_organ(self, img_bgr: np.ndarray) -> str:
         """
@@ -718,33 +719,35 @@ class YoloDiseaseDetector:
         g = c_bgr[:, :, 1].astype(np.float32)
         r = c_bgr[:, :, 2].astype(np.float32)
         
-        # 1. Màu rễ, vỏ gỗ hoại tử, đất bùn bám gốc:
-        is_bark_root = (r >= g - 2) & (r > b + 8) & (r > 30) & (r < 210)
+        # 1. Màu rễ, vỏ gỗ hoại tử, đất bùn bám gốc (loại trừ lá úa vàng/xanh vàng):
+        is_yellow_foliage = (16 <= c_hsv[:, :, 0]) & (c_hsv[:, :, 0] <= 38) & (g > 90) & (c_hsv[:, :, 1] > 35)
+        is_bark_root = (r > g * 1.12) & (r > b + 12) & (r > 25) & (r < 200) & (g < 140) & (~is_yellow_foliage)
         is_dark_root = (r < 40) & (g < 40) & (b < 40)
         root_soil_mask = is_bark_root | is_dark_root
         root_soil_ratio = np.count_nonzero(root_soil_mask) / c_area
-        
-        # 2. Màu diệp lục lá xanh:
+
+        # 2. Màu diệp lục lá xanh & lá úa vàng:
         green_leaf = (g > r + 5) & (g > b + 10) & (c_hsv[:, :, 1] > 35) & (c_hsv[:, :, 2] > 35)
-        green_ratio = np.count_nonzero(green_leaf) / c_area
-        
-        # 3. Màu quả/hoa (vàng rực, cam, đỏ, tím):
-        is_fruit_flower = ((c_hsv[:, :, 0] < 20) | (c_hsv[:, :, 0] > 160)) & (c_hsv[:, :, 1] > 80) & (c_hsv[:, :, 2] > 70)
+        canopy_leaf_mask = green_leaf | is_yellow_foliage
+        green_ratio = np.count_nonzero(canopy_leaf_mask) / c_area
+
+        # 3. Màu quả/hoa (đỏ, cam, tím - không tính vàng lá):
+        is_fruit_flower = ((c_hsv[:, :, 0] < 15) | (c_hsv[:, :, 0] > 160)) & (c_hsv[:, :, 1] > 80) & (c_hsv[:, :, 2] > 70)
         fruit_flower_ratio = np.count_nonzero(is_fruit_flower) / c_area
 
         # Phán đoán bộ phận:
-        if root_soil_ratio > 0.26 and root_soil_ratio > green_ratio * 0.90:
+        if root_soil_ratio > 0.28 and root_soil_ratio > green_ratio * 1.10:
             return "Gốc/Rễ"
-            
+
         if fruit_flower_ratio > 0.20:
             return "Quả/Trái"
-            
-        if green_ratio > 0.18:
+
+        if green_ratio > 0.15:
             return "Lá"
-            
-        if root_soil_ratio > 0.22:
+
+        if root_soil_ratio > 0.24:
             return "Thân/Cành"
-            
+
         return "Lá"
 
     def _detect_multi_lesions(
@@ -803,8 +806,8 @@ class YoloDiseaseDetector:
         # -------------------------------------------------------------
         # 1. Canopy, Fruit & Plant Foliage Segmentation
         b, g, r = img_bgr[:, :, 0].astype(np.float32), img_bgr[:, :, 1].astype(np.float32), img_bgr[:, :, 2].astype(np.float32)
-        # Identify non-plant background (wood chips, mulch, planter box wood, dark voids)
-        is_mulch_or_wood = (r > g + 15) & (r > b + 15)
+        # Identify non-plant background (dark brown wood chips, mulch, planter box wood, dark voids) — preserve yellow/chlorotic foliage
+        is_mulch_or_wood = (r > g * 1.32) & (r > b + 25) & (hsv[:, :, 2] < 145)
         is_dark_void = (r < 25) & (g < 25) & (b < 25)
 
         # Foliage & fruit masks
@@ -989,7 +992,32 @@ class YoloDiseaseDetector:
 
         raw_candidates.extend(merged_holes)
 
-        # 5. Apply Containment and Cross-Class NMS
+        # 6. Vàng Lá / Úa Vàng / Khảm (Chlorosis / Leaf Yellowing)
+        if organ in ("Lá", "Rau ăn lá", "Đọt non"):
+            yellow_on_leaf = cv2.bitwise_and(yellow_mask, plant_mask)
+            yellow_clean = cv2.morphologyEx(yellow_on_leaf, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+            yellow_clean = cv2.morphologyEx(yellow_clean, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (13, 13)))
+            total_yellow_pixels = np.count_nonzero(yellow_clean)
+            if total_yellow_pixels >= max(1500, int(total_area * 0.035)):
+                cnts_y, _ = cv2.findContours(yellow_clean, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                meta_chl = get_disease_metadata("chlorosis")
+                for c in cnts_y:
+                    area = cv2.contourArea(c)
+                    if 400 < area < total_area * 0.80:
+                        x, y, bw, bh = cv2.boundingRect(c)
+                        if bw >= 22 and bh >= 22:
+                            pad = 4
+                            conf = min(0.92, round(0.76 + (area / total_area) * 0.30, 2))
+                            raw_candidates.append({
+                                "box": [max(0, x - pad), max(0, y - pad), min(w, x + bw + pad), min(h, y + bh + pad)],
+                                "class_id": 10,
+                                "class_name": "chlorosis",
+                                "vietnamese_name": meta_chl["name"],
+                                "confidence": conf,
+                                "severity": "warning"
+                            })
+
+        # 7. Apply Containment and Cross-Class NMS
         return self._suppress_overlapping_boxes(raw_candidates)
 
     def draw_annotations(self, img_bgr: np.ndarray, detections: List[Dict[str, Any]]) -> np.ndarray:
@@ -1277,14 +1305,14 @@ class YoloDiseaseDetector:
                     sev_level = tier1_top1["severity"]
                     primary_class_name = tier1_top1["key"]
                 else:
-                    meta = get_disease_metadata(top["class_id"])
+                    meta = get_disease_metadata(top["class_name"])
                     disease_title = top["vietnamese_name"]
                     pathogen_type = meta.get("pathogenType", "Chưa xác định")
                     conf_score = top["confidence"]
                     sev_level = top["severity"]
                     primary_class_name = top["class_name"]
 
-                if organ == "Gốc/Rễ" or "root_rot" in distinct_types or (tier1_top1 and "cu/" in tier1_top1["key"]):
+                if organ == "Gốc/Rễ" or "root_rot" in distinct_types or (tier1_top1 and "cu/" in tier1_top1["key"] and tier1_top1.get("confidence", 0) > 0.50):
                     if organ != "Gốc/Rễ":
                         organ = "Gốc/Rễ"
                     if "cu/" in str(primary_class_name):

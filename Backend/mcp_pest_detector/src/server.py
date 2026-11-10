@@ -9,10 +9,10 @@ import os
 # Đảm bảo Python luôn tìm thấy thư mục gốc của project (chứa 'src' và 'config')
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(CURRENT_DIR)
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
-if CURRENT_DIR not in sys.path:
-    sys.path.insert(0, CURRENT_DIR)
+BACKEND_ROOT = os.path.dirname(PROJECT_ROOT)
+for path in [BACKEND_ROOT, PROJECT_ROOT, CURRENT_DIR]:
+    if path not in sys.path:
+        sys.path.insert(0, path)
 
 import json
 from typing import Optional, Dict, Any

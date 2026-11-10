@@ -1,0 +1,1 @@
+Đặt file trọng số mô hình YOLOv8 đã huấn luyện (crop_disease_yolo.onnx hoặc crop_disease_yolo.pt) vào thư mục này để YoloDiseaseDetector ưu tiên chạy suy luận YOLOv8 thực tế thay cho OpenCV Multi-Lesion CV.
