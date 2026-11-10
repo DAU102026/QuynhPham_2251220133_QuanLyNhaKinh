@@ -1,13 +1,14 @@
 import datetime
 from mongoengine import (
     Document, StringField, ListField, ReferenceField,
-    DateTimeField, DictField
+    DateTimeField, DictField, BooleanField
 )
 
 class PestObservation(Document):
     meta = {
         'collection': 'pestobservations',
         'auto_create_index': False,
+        'strict': False,
     }
 
     cropCycle = ReferenceField('CropCycle', default=None)
@@ -21,6 +22,12 @@ class PestObservation(Document):
     )
     symptoms = StringField(default="")
     image = StringField(default=None)
+    detections = ListField(DictField(), default=list)
+    modelVersion = StringField(default=None)
+    inference_status = StringField(default="success")
+    gemini_status = StringField(default="skipped")
+    storage_status = StringField(default="skipped")
+    is_healthy = BooleanField(default=False)
     detectedDate = DateTimeField(default=datetime.datetime.utcnow)
     treatment = DictField(default=lambda: {
         "measure": "",

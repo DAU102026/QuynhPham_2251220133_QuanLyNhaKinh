@@ -73,8 +73,11 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
 
     # 3. Diagnosis
     raw_diag = data.get("diagnosis", {})
+    raw_primary = raw_diag.get("primary_issue") if isinstance(raw_diag, dict) else None
+    if detected and raw_primary and "khỏe" in str(raw_primary).lower():
+        raw_primary = None
     primary_issue = (
-        raw_diag.get("primary_issue")
+        raw_primary
         or data.get("disease_name")
         or ("Cây trồng phát triển khỏe mạnh" if health_status == "Khỏe mạnh" else "Tổn thương bất thường trên nông sản")
     )
@@ -86,6 +89,27 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
         category = raw_category
     else:
         category = categorize_pathogen_issue(raw_category + " " + primary_issue)
+
+    # Tách phần ghép "/ Rối loạn sinh lý" ra khỏi tên bệnh chính nếu tác nhân chính đã xác định là bệnh truyền nhiễm/côn trùng
+    if category in ["Virus", "Nấm/Vi khuẩn", "Côn trùng gây hại"] and "/" in primary_issue:
+        parts = [p.strip() for p in primary_issue.split("/")]
+        filtered_parts = [
+            p for p in parts
+            if not any(kw in p.lower() for kw in ("rối loạn sinh lý", "sinh lý", "thiếu dinh dưỡng"))
+        ]
+        removed_parts = [p for p in parts if p not in filtered_parts]
+        if filtered_parts:
+            primary_issue = " / ".join(filtered_parts)
+            if removed_parts:
+                diffs = data.get("differential_diagnoses") or []
+                existing_names = {str(d.get("disease", "")).lower() for d in diffs if isinstance(d, dict)}
+                for rp in removed_parts:
+                    if rp.lower() not in existing_names:
+                        diffs.append({
+                            "disease": rp,
+                            "reason": "Triệu chứng biến màu/biến dạng lá có thể gần giống với rối loạn dinh dưỡng hoặc sinh lý, cần đối chiếu thêm điều kiện đất và phân bón."
+                        })
+                data["differential_diagnoses"] = diffs
 
     possible_causes = raw_diag.get("possible_causes", [])
     if not possible_causes:
@@ -775,18 +799,32 @@ def _merge_yolo_into_fallback(fallback_res: dict, yolo_result: dict, symptoms: s
     fallback_res["plant_part"] = organ
     fallback_res["plant_part_detected"] = organ
 
+    boxes = yolo_result.get("bounding_boxes", [])
+    raw_dets = yolo_result.get("detections") or boxes
+
     if tier1_top1 and tier1_top1.get("confidence", 0) > 0.40 and "healthy" not in tier1_top1.get("key", ""):
         fallback_res["detected"] = True
+        fallback_res["is_healthy"] = False
+        fallback_res["health_status"] = "Bất thường / Có triệu chứng hại"
         fallback_res["disease_name"] = tier1_top1["name"]
         fallback_res["scientific_name"] = tier1_top1.get("scientific_name", "N/A")
         fallback_res["pathogen_type"] = tier1_top1.get("pathogen_type", "Chưa xác định")
         fallback_res["confidence"] = round(float(tier1_top1["confidence"]), 2)
         fallback_res["severity"] = tier1_top1.get("severity", "warning")
+        fallback_res["growth_status"] = "poor" if fallback_res["severity"] == "critical" else "average"
+        fallback_res["pest_status"] = "high" if fallback_res["severity"] == "critical" else "medium"
         fallback_res["diagnosis_status"] = "confirmed" if tier1_top1["confidence"] > 0.60 else "suspected"
         if tier1_top1.get("treatment"):
             fallback_res["treatment"] = tier1_top1["treatment"]
         if tier1_top1.get("greenhouse_actions"):
             fallback_res["greenhouse_actions"] = tier1_top1["greenhouse_actions"]
+        fallback_res.pop("diagnosis", None)
+        fallback_res["detailed_observations"] = [
+            f"Mô hình thị giác phát hiện dấu hiệu {tier1_top1['name']} trên {organ.lower()}.",
+            yolo_result.get("visual_symptoms", "Tổn thương bất thường quan sát được trên mẫu cây.")
+        ]
+        fallback_res["symptoms_observed"] = fallback_res["detailed_observations"]
+        fallback_res["summary_message"] = f"Cảnh báo: Phát hiện dấu hiệu {tier1_top1['name']}. Cần theo dõi và xử lý sớm theo phác đồ!"
 
         diffs = []
         for cand in tier1_top3[1:]:
@@ -795,9 +833,36 @@ def _merge_yolo_into_fallback(fallback_res: dict, yolo_result: dict, symptoms: s
                 "reason": f"Xác suất mô hình {cand['confidence']*100:.1f}%, cần theo dõi tiến triển thêm."
             })
         fallback_res["differential_diagnoses"] = diffs
+    elif yolo_result.get("detected") or boxes or raw_dets:
+        fallback_res["detected"] = True
+        fallback_res["is_healthy"] = False
+        fallback_res["health_status"] = "Bất thường / Có triệu chứng hại"
+        yolo_dname = yolo_result.get("disease_name")
+        t1_non_healthy = tier1_top1["name"] if (tier1_top1 and "healthy" not in tier1_top1.get("key", "")) else None
+        chosen_name = yolo_dname or t1_non_healthy or fallback_res.get("disease_name") or "Tổn thương cây trồng"
+        if "Khỏe Mạnh" in chosen_name or chosen_name.startswith("Chưa Đủ Dữ Liệu"):
+            chosen_name = t1_non_healthy or "Phát hiện bất thường / Tổn thương trên cây"
+        fallback_res["disease_name"] = chosen_name
+        fallback_res["scientific_name"] = yolo_result.get("scientific_name") or (tier1_top1.get("scientific_name") if tier1_top1 else "N/A")
+        fallback_res["pathogen_type"] = yolo_result.get("pathogen_type") or (tier1_top1.get("pathogen_type") if tier1_top1 else "Nấm/Vi khuẩn")
+        yolo_conf = float(yolo_result.get("confidence") or (tier1_top1.get("confidence", 0.72) if tier1_top1 else 0.72))
+        fallback_res["confidence"] = round(yolo_conf, 2)
+        fallback_res["severity"] = yolo_result.get("severity") or "warning"
+        fallback_res["growth_status"] = "poor" if fallback_res["severity"] == "critical" else "average"
+        fallback_res["pest_status"] = "high" if fallback_res["severity"] == "critical" else "medium"
+        fallback_res["diagnosis_status"] = "confirmed" if yolo_conf > 0.60 else "suspected"
+        if yolo_result.get("treatment"):
+            fallback_res["treatment"] = yolo_result["treatment"]
+        if yolo_result.get("greenhouse_actions"):
+            fallback_res["greenhouse_actions"] = yolo_result["greenhouse_actions"]
+        fallback_res.pop("diagnosis", None)
+        fallback_res["detailed_observations"] = [
+            f"Phát hiện {len(raw_dets)} vùng tổn thương bất thường trên {organ.lower()} ({chosen_name}).",
+            yolo_result.get("visual_symptoms", "Quan sát thấy vết đổi màu / tổn thương mô trên bề mặt mẫu.")
+        ]
+        fallback_res["symptoms_observed"] = fallback_res["detailed_observations"]
+        fallback_res["summary_message"] = f"Cảnh báo: Phát hiện dấu hiệu {chosen_name}. Cần kiểm tra và xử lý kịp thời!"
 
-    boxes = yolo_result.get("bounding_boxes", [])
-    raw_dets = yolo_result.get("detections") or boxes
     normalized_dets = normalize_and_constrain_detections(
         raw_dets,
         default_disease=fallback_res.get("disease_name", "Bệnh Cây Trồng"),
@@ -816,12 +881,34 @@ def _merge_yolo_into_fallback(fallback_res: dict, yolo_result: dict, symptoms: s
     return build_comprehensive_pathology_dict(fallback_res, default_crop=crop_type, default_symptoms=symptoms)
 
 
+def _build_local_only_result(
+    yolo_result: dict,
+    symptoms: str = "",
+    crop_type: str = "",
+    gemini_status: str = "unavailable",
+    has_image: bool = True
+) -> dict:
+    """
+    Bảo toàn toàn bộ kết quả suy luận cục bộ (YOLO/Classifier/CV) khi Gemini không khả dụng hoặc timeout 5s.
+    Tách biệt rõ inference_status, gemini_status và recommendations.
+    """
+    fallback_res = fallback_diagnose(symptoms, crop_type)
+    merged = _merge_yolo_into_fallback(fallback_res, yolo_result, symptoms, crop_type)
+    merged["inference_status"] = "success" if yolo_result else ("failed" if has_image else "skipped")
+    merged["gemini_status"] = gemini_status
+    merged["recommendations"] = (
+        merged.get("recommended_actions")
+        or [v for v in (merged.get("treatment") or {}).values() if v]
+    )
+    return merged
+
+
 def diagnose_plant_disease(image_url: str = None, symptoms: str = "", crop_type: str = "") -> dict:
     """
     Chẩn đoán bệnh cây trồng bằng Mô hình Lai 2 Tầng (Two-Tier Hybrid Architecture):
-    - Tầng 1: Mô hình Deep Learning cục bộ (MobileNetV3 48 lớp) phân loại bệnh và nhận diện bộ phận
-    - Tầng 2: Multimodal Gemini Vision thẩm định lâm sàng theo quy trình 6 bước, định vị tọa độ tổn thương thực tế (Grounded Bounding Boxes), lập chẩn đoán phân biệt và kê đơn VietGAP
-    - Tự động dự phòng (Fallback) sang Từ điển 48 lớp VietGAP nếu không có Internet/API Key
+    - Tầng 1: Mô hình Deep Learning cục bộ (YOLOv8 / MobileNetV3 48 lớp) phân loại bệnh và nhận diện bộ phận
+    - Tầng 2: Multimodal Gemini Vision thẩm định lâm sàng (timeout 5s), định vị tọa độ tổn thương và kê đơn VietGAP
+    - Tự động bảo toàn kết quả Tầng 1 (_build_local_only_result) nếu Gemini lỗi / timeout / không có API Key
     """
     from common.yolo_detector import (
         get_yolo_detector,
@@ -842,19 +929,54 @@ def diagnose_plant_disease(image_url: str = None, symptoms: str = "", crop_type:
 
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key or not image_url:
-        fallback_res = fallback_diagnose(symptoms, crop_type)
-        return _merge_yolo_into_fallback(fallback_res, yolo_result, symptoms, crop_type)
+        return _build_local_only_result(
+            yolo_result,
+            symptoms=symptoms,
+            crop_type=crop_type,
+            gemini_status="unavailable" if image_url else "skipped",
+            has_image=bool(image_url)
+        )
 
     try:
         import google.generativeai as genai
         genai.configure(api_key=api_key)
 
-        model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-1.5-flash"))
+        model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
 
-        # Tải ảnh về bytes
-        resp = requests.get(image_url, timeout=12)
-        resp.raise_for_status()
-        mime_type = resp.headers.get("Content-Type", "image/jpeg")
+        # Tải ảnh về bytes (hỗ trợ URL HTTP/HTTPS, chuỗi base64 data URI, file cục bộ và fallback từ img_bgr)
+        image_bytes = None
+        mime_type = "image/jpeg"
+        if isinstance(image_url, str) and image_url.startswith(("http://", "https://")):
+            resp = requests.get(image_url, timeout=12)
+            resp.raise_for_status()
+            image_bytes = resp.content
+            mime_type = resp.headers.get("Content-Type", "image/jpeg")
+        elif isinstance(image_url, str) and image_url.startswith("data:image"):
+            header, b64_data = image_url.split(",", 1)
+            mime_match = re.search(r"data:(image/[^;]+);", header)
+            if mime_match:
+                mime_type = mime_match.group(1)
+            image_bytes = base64.b64decode(b64_data)
+        elif isinstance(image_url, str) and os.path.exists(image_url):
+            with open(image_url, "rb") as f:
+                image_bytes = f.read()
+            if image_url.lower().endswith(".png"):
+                mime_type = "image/png"
+            elif image_url.lower().endswith(".webp"):
+                mime_type = "image/webp"
+        else:
+            if img_bgr is None:
+                img_bgr = detector.load_image(image_url)
+            if img_bgr is not None:
+                import cv2
+                ok, buf = cv2.imencode(".jpg", img_bgr)
+                if ok:
+                    image_bytes = buf.tobytes()
+            elif isinstance(image_url, str):
+                image_bytes = base64.b64decode(image_url)
+
+        if not image_bytes:
+            raise ValueError("Không thể đọc dữ liệu ảnh hợp lệ từ image_url.")
 
         # 2. Xây dựng gợi ý khách quan từ Tầng 1 (Local Model)
         t1_hints = ""
@@ -941,7 +1063,7 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
   }},
   "health_status": "Khỏe mạnh | Bất thường / Có triệu chứng hại",
   "diagnosis": {{
-    "primary_issue": "Tên bệnh hoặc tổn thương thực tế",
+    "primary_issue": "CHỈ ghi 1 tên bệnh hoặc tổn thương chính xác nhất (VD: 'Bệnh khảm lá do virus (Mosaic Virus)'). TUYỆT ĐỐI KHÔNG ghép thêm '/ Rối loạn sinh lý' hay gộp nhiều bệnh bằng dấu '/'; các khả năng phân biệt khác ghi vào differential_diagnoses",
     "category": "Nấm/Vi khuẩn | Côn trùng gây hại | Sinh lý / Dinh dưỡng | Virus",
     "possible_causes": [
       "Tác nhân 1",
@@ -986,14 +1108,29 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
   "summary_message": "Lời khuyên kỹ thuật ngắn gọn, súc tích"
 }}"""
 
-        ai_response = model.generate_content([
-            prompt,
-            {"mime_type": mime_type, "data": resp.content}
-        ])
+        clean_mime = (mime_type or "image/jpeg").split(";")[0].strip()
+        try:
+            ai_response = model.generate_content(
+                [prompt, {"mime_type": clean_mime, "data": image_bytes}],
+                generation_config={"response_mime_type": "application/json", "temperature": 0.2},
+                request_options={"timeout": 5}
+            )
+        except Exception as primary_err:
+            logger.warning(f"[AI Diagnosis] Primary Gemini model failed ({primary_err}), retrying with gemini-2.5-flash...")
+            fallback_model = genai.GenerativeModel("gemini-2.5-flash")
+            ai_response = fallback_model.generate_content(
+                [prompt, {"mime_type": clean_mime, "data": image_bytes}],
+                generation_config={"response_mime_type": "application/json", "temperature": 0.2},
+                request_options={"timeout": 5}
+            )
 
-        text = ai_response.text.strip()
+        text = (ai_response.text or "").strip()
         text = re.sub(r'^```json\s*', '', text, flags=re.MULTILINE)
         text = re.sub(r'```$', '', text, flags=re.MULTILINE).strip()
+        first_brace = text.find("{")
+        last_brace = text.rfind("}")
+        if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
+            text = text[first_brace:last_brace + 1]
         data = json.loads(text)
 
         # 4. Hợp nhất và định vị lại Grounded Bounding Boxes trên ảnh gốc
@@ -1017,7 +1154,26 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
         )
         conf_val = float(data.get("confidence") or (data.get("diagnosis", {}).get("confidence_score", 88) / 100.0 if isinstance(data.get("diagnosis"), dict) else 0.88))
 
-        if is_explicitly_healthy or not raw_boxes:
+        local_detected = bool(yolo_result and yolo_result.get("detected"))
+        local_boxes = (yolo_result.get("detections") or yolo_result.get("bounding_boxes", [])) if yolo_result else []
+
+        # Không để Gemini tự ý xóa kết quả phát hiện của mô hình local khi local đã phát hiện ổ bệnh
+        if is_explicitly_healthy and local_detected and local_boxes:
+            logger.info("[AI Diagnosis] Gemini trả 'Khỏe mạnh' nhưng mô hình local đã phát hiện ổ bệnh; bảo toàn kết quả local.")
+            raw_boxes = local_boxes
+            is_explicitly_healthy = False
+            disease_lbl = yolo_result.get("disease_name") or disease_lbl
+            if "khỏe" in disease_lbl.lower():
+                disease_lbl = "Phát hiện tổn thương thực vật"
+            data["health_status"] = "Bất thường / Có triệu chứng hại"
+            if isinstance(data.get("diagnosis"), dict):
+                data["diagnosis"]["primary_issue"] = disease_lbl
+            data["disease_name"] = disease_lbl
+            data["scientific_name"] = yolo_result.get("scientific_name") or data.get("scientific_name", "N/A")
+            conf_val = float(yolo_result.get("confidence") or conf_val)
+            data["confidence"] = conf_val
+
+        if is_explicitly_healthy:
             data["detected"] = False
             data["detections"] = []
             data["bounding_boxes"] = []
@@ -1030,8 +1186,8 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
         else:
             data["detected"] = True
             data["is_healthy"] = False
-            # Render grounded bounding boxes lên ảnh OpenCV
-            if img_bgr is not None:
+            # Render grounded bounding boxes lên ảnh OpenCV nếu có box
+            if raw_boxes and img_bgr is not None:
                 rendered = detector.render_grounded_boxes(
                     img_bgr=img_bgr,
                     grounded_boxes=raw_boxes,
@@ -1043,7 +1199,7 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
                 data["bounding_boxes"] = rendered["bounding_boxes"]
                 data["annotated_image"] = rendered["annotated_image_base64"]
                 data["detections_count"] = rendered["detections_count"]
-            else:
+            elif raw_boxes:
                 img_h, img_w = (img_bgr.shape[:2]) if img_bgr is not None else (None, None)
                 normalized_dets = normalize_and_constrain_detections(
                     raw_boxes,
@@ -1055,6 +1211,11 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
                 data["detections"] = normalized_dets
                 data["bounding_boxes"] = normalized_dets
                 data["detections_count"] = len(normalized_dets)
+            else:
+                data["detections"] = []
+                data["bounding_boxes"] = []
+                data["detections_count"] = 0
+                data["annotated_image"] = None
 
         # 5. Đảm bảo toàn vẹn hợp đồng API (Backward & Forward Compatibility) & Nhận diện Nông sản
         crop_recognized = data.get("plant_name") or crop_type or "Nông sản"
@@ -1085,13 +1246,26 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
         if any(f in disease_lower for f in ("sương mai", "mốc", "phấn", "nấm", "thán thư")) and any(p in disease_lower for p in ("bọ", "sâu", "nhện", "rệp")):
             data["pathogen_type"] = "Phức hợp Nấm & Côn trùng gây hại"
 
+        # 6. Tách rõ trạng thái suy luận cục bộ, trạng thái Gemini và khuyến nghị
+        data["inference_status"] = "success" if yolo_result else "failed"
+        data["gemini_status"] = "success"
+        data["recommendations"] = (
+            data.get("recommended_actions")
+            or [v for v in (data.get("treatment") or {}).values() if v]
+        )
+
         # Đồng bộ và chuẩn hóa toàn bộ các trường theo chuẩn Bệnh học Thực vật (Comprehensive Pathology)
         data = build_comprehensive_pathology_dict(data, default_crop=crop_type, default_symptoms=symptoms)
 
         return data
 
     except Exception as e:
-        logger.warning(f"Gemini Vision call failed, fallback to knowledge base: {e}")
-        fallback_res = fallback_diagnose(symptoms, crop_type)
-        return _merge_yolo_into_fallback(fallback_res, yolo_result, symptoms, crop_type)
+        logger.warning(f"Gemini Vision call failed, preserving local result: {e}")
+        return _build_local_only_result(
+            yolo_result,
+            symptoms=symptoms,
+            crop_type=crop_type,
+            gemini_status="failed",
+            has_image=bool(image_url)
+        )
 

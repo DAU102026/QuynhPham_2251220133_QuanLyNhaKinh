@@ -3,137 +3,103 @@ pragma solidity ^0.8.19;
 
 /**
  * @title GreenhouseSupplyChain
- * @dev Hợp đồng thông minh lưu trữ và xác thực tính bất biến của nông sản nhà kính
+ * @dev Hợp đồng thông minh lưu trữ và xác thực tính bất biến của nông sản nhà kính theo khóa batchCode
  */
 contract GreenhouseSupplyChain {
-    address public admin;
+    address public owner;
 
     enum BatchStatus { Harvested, Packaged, Shipped, Delivered }
 
     struct ProductBatch {
-        string productId;        // ID trong MongoDB
-        string batchCode;        // Mã lô sản phẩm (VD: BATCH-2026-XALACH-001)
-        string cropName;         // Tên giống rau
-        string greenhouseName;   // Nhà kính canh tác
-        bytes32 dataHash;        // Mã băm SHA-256 dữ liệu phả hệ & nhật ký AI
+        string batchCode;        // Mã lô sản phẩm duy nhất (VD: BATCH-20261029-TOM-01)
+        bytes32 dataHash;        // Mã băm SHA-256 của 10 trường Canonical JSON
         BatchStatus status;      // Trạng thái chuỗi cung ứng
-        uint256 harvestTime;     // Thời điểm thu hoạch
         uint256 recordedTime;    // Thời điểm ghi lên chuỗi khối
-        address recorder;        // Địa chỉ ví người ghi nhận
+        uint256 blockNumber;     // Số block khi ghi nhận
+        address recorder;        // Địa chỉ ví Server Wallet thực thi
+        bool exists;
     }
 
-    // Mapping từ productId (MongoDB ID) -> ProductBatch
-    mapping(string => ProductBatch) public batches;
-    string[] public batchIds;
+    mapping(string => ProductBatch) private batches;
+    string[] public batchCodes;
 
     event BatchRegistered(
-        string indexed productId,
-        string batchCode,
-        string cropName,
+        string indexed batchCode,
         bytes32 dataHash,
         uint256 recordedTime,
+        uint256 blockNumber,
         address recorder
     );
 
     event BatchStatusUpdated(
-        string indexed productId,
+        string indexed batchCode,
         BatchStatus newStatus,
-        uint256 updatedTime,
-        string notes
+        uint256 updatedTime
     );
 
-    modifier onlyAdmin() {
-        require(msg.sender == admin, "Chi Admin moi co quyen thuc thi");
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Chi Owner (Server Wallet) moi co quyen thuc thi");
         _;
     }
 
     constructor() {
-        admin = msg.sender;
+        owner = msg.sender;
     }
 
     /**
-     * @dev Đăng ký lô nông sản mới lên chuỗi khối
+     * @dev Đăng ký lô nông sản mới lên chuỗi khối (chỉ ghi 1 lần cho mỗi batchCode)
      */
     function registerBatch(
-        string memory _productId,
         string memory _batchCode,
-        string memory _cropName,
-        string memory _greenhouseName,
-        bytes32 _dataHash,
-        uint256 _harvestTime
-    ) public {
-        require(bytes(batches[_productId].productId).length == 0, "Lo hang nay da ton tai tren chuoi");
+        bytes32 _dataHash
+    ) external onlyOwner {
+        require(bytes(_batchCode).length > 0, "batchCode khong duoc rong");
+        require(!batches[_batchCode].exists, "Lo hang nay da ton tai tren chuoi");
 
-        batches[_productId] = ProductBatch({
-            productId: _productId,
+        batches[_batchCode] = ProductBatch({
             batchCode: _batchCode,
-            cropName: _cropName,
-            greenhouseName: _greenhouseName,
             dataHash: _dataHash,
             status: BatchStatus.Harvested,
-            harvestTime: _harvestTime,
             recordedTime: block.timestamp,
-            recorder: msg.sender
+            blockNumber: block.number,
+            recorder: msg.sender,
+            exists: true
         });
 
-        batchIds.push(_productId);
+        batchCodes.push(_batchCode);
 
         emit BatchRegistered(
-            _productId,
             _batchCode,
-            _cropName,
             _dataHash,
             block.timestamp,
+            block.number,
             msg.sender
         );
     }
 
     /**
-     * @dev Cập nhật trạng thái chuỗi cung ứng (Packaged, Shipped, Delivered)
+     * @dev Cập nhật trạng thái chuỗi cung ứng (KHÔNG cho phép sửa hoặc ghi đè dataHash gốc)
      */
     function updateBatchStatus(
-        string memory _productId,
-        BatchStatus _newStatus,
-        string memory _notes
-    ) public {
-        require(bytes(batches[_productId].productId).length > 0, "Khong tim thay lo hang");
-        batches[_productId].status = _newStatus;
-
-        emit BatchStatusUpdated(_productId, _newStatus, block.timestamp, _notes);
+        string memory _batchCode,
+        BatchStatus _newStatus
+    ) external onlyOwner {
+        require(batches[_batchCode].exists, "Khong tim thay lo hang");
+        batches[_batchCode].status = _newStatus;
+        emit BatchStatusUpdated(_batchCode, _newStatus, block.timestamp);
     }
 
     /**
-     * @dev Xác thực tính toàn vẹn của lô hàng: So sánh mã băm hiện tại với mã băm bất biến trên chuỗi
+     * @dev Xác minh tính toàn vẹn dữ liệu bằng cách đối chiếu currentHash với dataHash đã niêm phong
      */
     function verifyBatch(
-        string memory _productId,
+        string memory _batchCode,
         bytes32 _currentHash
-    ) public view returns (
-        bool isValid,
-        string memory batchCode,
-        string memory cropName,
-        bytes32 recordedHash,
-        uint256 recordedTime,
-        BatchStatus status
-    ) {
-        ProductBatch memory b = batches[_productId];
-        require(bytes(b.productId).length > 0, "Lo hang chua duoc ghi tren chuoi");
-
-        isValid = (b.dataHash == _currentHash);
-        return (
-            isValid,
-            b.batchCode,
-            b.cropName,
-            b.dataHash,
-            b.recordedTime,
-            b.status
-        );
-    }
-
-    /**
-     * @dev Lấy tổng số lượng lô hàng đã ghi nhận
-     */
-    function getTotalBatches() public view returns (uint256) {
-        return batchIds.length;
+    ) external view returns (bool isValid, uint256 timestamp, uint256 blockNumber) {
+        ProductBatch memory batch = batches[_batchCode];
+        if (!batch.exists) {
+            return (false, 0, 0);
+        }
+        return (batch.dataHash == _currentHash, batch.recordedTime, batch.blockNumber);
     }
 }

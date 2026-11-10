@@ -19,6 +19,49 @@ from apps.cultivation.models import Vegetable, CropCycle, SeedBatch
 from apps.greenhouses.models import Greenhouse, Bed
 from apps.products.qr_service import generate_qr_data_url, get_trace_url
 from apps.traceability.blockchain_service import BlockchainService
+
+
+def _check_phi_before_harvest(crop_cycle=None, beds=None, harvest_dt=None):
+    """BR-04: Kiểm tra thời gian cách ly thuốc BVTV (PHI) trước khi thu hoạch/đăng ký lô."""
+    try:
+        from apps.cultivation.models import CareTask
+        ref_dt = harvest_dt or datetime.datetime.utcnow()
+        if getattr(ref_dt, "tzinfo", None) is not None:
+            ref_dt = ref_dt.replace(tzinfo=None)
+
+        tasks = []
+        if crop_cycle:
+            tasks = list(CareTask.objects(cropCycle=crop_cycle).order_by("-performedAt")[:30])
+        elif beds:
+            tasks = list(CareTask.objects(bed__in=beds).order_by("-performedAt")[:30])
+
+        for t in tasks:
+            materials = getattr(t, "materials_used", None) or getattr(t, "materials", None) or []
+            if isinstance(materials, dict):
+                materials = [materials]
+            for mat in materials:
+                if not isinstance(mat, dict):
+                    continue
+                phi_end = mat.get("phi_end_date")
+                phi_days = mat.get("phi_quarantine_days")
+                if phi_end:
+                    try:
+                        end_dt = datetime.datetime.fromisoformat(str(phi_end).replace("Z", "+00:00")).replace(tzinfo=None)
+                        if ref_dt < end_dt:
+                            raise ApiError(400, f"Vi phạm thời gian cách ly PHI (chưa hết hạn cách ly đến {end_dt.strftime('%d/%m/%Y')}).")
+                    except ApiError:
+                        raise
+                    except Exception:
+                        pass
+                elif phi_days and int(phi_days) > 0 and getattr(t, "performedAt", None):
+                    perf = t.performedAt.replace(tzinfo=None) if getattr(t.performedAt, "tzinfo", None) else t.performedAt
+                    end_dt = perf + datetime.timedelta(days=int(phi_days))
+                    if ref_dt < end_dt:
+                        raise ApiError(400, f"Vi phạm thời gian cách ly PHI ({phi_days} ngày kể từ {perf.strftime('%d/%m/%Y')}).")
+    except ApiError:
+        raise
+    except Exception as e:
+        logger.warning(f"[PHI Check] Bỏ qua kiểm tra PHI do lỗi đọc dữ liệu: {e}")
 from common.realtime import broadcast
 
 
@@ -319,6 +362,9 @@ def product_list(request):
         notes=data.get('notes', '')
     )
 
+    # BR-04: Kiểm tra thời gian cách ly thuốc BVTV (PHI) trước khi nhập kho lô thu hoạch
+    _check_phi_before_harvest(cycle_obj, beds_list, product.harvestDate)
+
     # Ghi entry đầu tiên vào lịch sử trạng thái (nhập kho)
     product.statusHistory = [{
         "status": product.status,
@@ -328,14 +374,14 @@ def product_list(request):
         "changedByRole": getattr(request.user, 'role', ''),
         "note": "Nhập kho sản phẩm sau thu hoạch"
     }]
-    # Tối ưu hóa: Sinh ID trước để tính mã QR và Blockchain Hash, chỉ cần save() 1 lần duy nhất
+    # Sinh ID trước để tính mã QR và Hash Canonical 10 trường (tạo ở trạng thái UNCOMMITTED off-chain)
     product.id = ObjectId()
     trace_url = get_trace_url(str(product.id))
     product.qrCode = generate_qr_data_url(trace_url)
 
     now_utc = datetime.datetime.now(datetime.timezone.utc)
+    monitoring_fp = BlockchainService.compute_monitoring_fingerprint(cycle_obj, beds_list, gh_obj)
     data_hash = BlockchainService.calculate_data_hash({
-        "productId": str(product.id),
         "batchCode": product.batchCode,
         "cropName": crop_obj.name if crop_obj else "",
         "categoryName": cat_obj.name if cat_obj else "",
@@ -344,16 +390,19 @@ def product_list(request):
         "harvestDate": product.harvestDate,
         "qualityStatus": product.qualityStatus,
         "totalQuantity": product.totalQuantity,
-        "unit": product.unit
+        "unit": product.unit,
+        "monitoringFingerprint": monitoring_fp,
     })
     product.blockchain = {
         "dataHash": data_hash,
-        "txHash": f"0x{int(now_utc.timestamp()):064x}",
-        "contractAddress": "0xGreenhouseSmartContractAddress",
-        "network": "Sepolia Testnet / Provenance Ledger",
-        "blockNumber": 1234567,
+        "monitoringFingerprint": monitoring_fp,
+        "txHash": None,
+        "txStatus": "UNCOMMITTED",
+        "contractAddress": None,
+        "network": "Sepolia Testnet",
+        "blockNumber": None,
         "recordedAt": now_utc,
-        "isVerified": True
+        "isVerified": False
     }
     product.save()
 
@@ -590,39 +639,47 @@ def product_detail(request, pid):
 
         # Nếu có yêu cầu tái niêm phong hoặc sản phẩm đang ở trạng thái sơ chế (processing)
         if is_reseal_request or product.status == ProductStatus.PROCESSING.value:
-            crop_name = getattr(product.crops, 'name', '') if product.crops else ''
-            cat_name = getattr(product.category, 'name', '') if product.category else ''
-            gh_name = getattr(product.greenhouse, 'name', '') if product.greenhouse else ''
-            new_hash = BlockchainService.calculate_data_hash({
-                "productId": str(product.id),
-                "batchCode": product.batchCode,
-                "cropName": crop_name,
-                "categoryName": cat_name,
-                "greenhouseName": gh_name,
-                "seedOrigin": product.seedOrigin,
-                "harvestDate": product.harvestDate,
-                "qualityStatus": product.qualityStatus,
-                "totalQuantity": product.totalQuantity,
-                "unit": product.unit
-            })
-            now_utc = datetime.datetime.now(datetime.timezone.utc)
-            if not product.blockchain:
-                product.blockchain = {}
-            product.blockchain["dataHash"] = new_hash
-            product.blockchain["recordedAt"] = now_utc
-            product.blockchain["isVerified"] = True
-            
-            if is_reseal_request:
-                if product.statusHistory is None:
-                    product.statusHistory = []
-                product.statusHistory.append({
-                    "status": product.status,
-                    "changedAt": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "changedBy": str(request.user.id) if hasattr(request.user, 'id') else "",
-                    "changedByName": getattr(request.user, 'name', 'Admin'),
-                    "changedByRole": getattr(request.user, 'role', 'admin'),
-                    "note": f"Ký duyệt & Tái niêm phong Blockchain: {reseal_reason}"
+            if (product.blockchain or {}).get("txStatus") == "CONFIRMED":
+                if is_reseal_request:
+                    raise ApiError(409, "Lô hàng đã được niêm phong bất biến trên Blockchain (CONFIRMED), không thể ghi đè mã băm.")
+            else:
+                crop_name = getattr(product.crops, 'name', '') if product.crops else ''
+                cat_name = getattr(product.category, 'name', '') if product.category else ''
+                gh_name = getattr(product.greenhouse, 'name', '') if product.greenhouse else ''
+                monitoring_fp = (product.blockchain or {}).get("monitoringFingerprint") or BlockchainService.compute_monitoring_fingerprint(
+                    product.cropCycle, product.beds, product.greenhouse
+                )
+                new_hash = BlockchainService.calculate_data_hash({
+                    "batchCode": product.batchCode,
+                    "cropName": crop_name,
+                    "categoryName": cat_name,
+                    "greenhouseName": gh_name,
+                    "seedOrigin": product.seedOrigin,
+                    "harvestDate": product.harvestDate,
+                    "qualityStatus": product.qualityStatus,
+                    "totalQuantity": product.totalQuantity,
+                    "unit": product.unit,
+                    "monitoringFingerprint": monitoring_fp,
                 })
+                now_utc = datetime.datetime.now(datetime.timezone.utc)
+                if not product.blockchain:
+                    product.blockchain = {}
+                product.blockchain["dataHash"] = new_hash
+                product.blockchain["monitoringFingerprint"] = monitoring_fp
+                product.blockchain["recordedAt"] = now_utc
+                if is_reseal_request:
+                    product.blockchain["txStatus"] = "UNCOMMITTED"
+                    product.blockchain["isVerified"] = False
+                    if product.statusHistory is None:
+                        product.statusHistory = []
+                    product.statusHistory.append({
+                        "status": product.status,
+                        "changedAt": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        "changedBy": str(request.user.id) if hasattr(request.user, 'id') else "",
+                        "changedByName": getattr(request.user, 'name', 'Admin'),
+                        "changedByRole": getattr(request.user, 'role', 'admin'),
+                        "note": f"Ký duyệt & Cập nhật mã băm off-chain: {reseal_reason}"
+                    })
 
         product.save()
         p_dict = mongo_to_dict(product)
@@ -695,9 +752,9 @@ def verify_blockchain(request, pid):
 @api_view(['POST'])
 @permission_classes([IsAuthenticatedMongoUser])
 def reseal_blockchain(request, pid):
-    """Ký duyệt và Tái niêm phong lại Sổ cái Blockchain cho lô hàng có giải trình kiểm toán"""
+    """Cập nhật lại mã băm off-chain khi lô hàng CHƯA xác nhận CONFIRMED trên Blockchain"""
     if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value]:
-        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền Ký duyệt Tái niêm phong lại Sổ cái Blockchain.")
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền Ký duyệt Sổ cái Blockchain.")
 
     try:
         if ObjectId.is_valid(pid):
@@ -710,6 +767,9 @@ def reseal_blockchain(request, pid):
     if not product:
         raise ApiError(404, "Không tìm thấy sản phẩm cần tái niêm phong.")
 
+    if (product.blockchain or {}).get("txStatus") == "CONFIRMED":
+        raise ApiError(409, "Lô hàng đã xác nhận bất biến trên Blockchain (CONFIRMED), không được phép ghi đè onChainHash.")
+
     reason = str(request.data.get('reason', '')).strip()
     if not reason:
         reason = "Đồng bộ và chuẩn hóa mã băm niêm phong theo sản lượng thực tế"
@@ -717,8 +777,10 @@ def reseal_blockchain(request, pid):
     crop_name = getattr(product.crops, 'name', '') if product.crops else ''
     cat_name = getattr(product.category, 'name', '') if product.category else ''
     gh_name = getattr(product.greenhouse, 'name', '') if product.greenhouse else ''
+    monitoring_fp = (product.blockchain or {}).get("monitoringFingerprint") or BlockchainService.compute_monitoring_fingerprint(
+        product.cropCycle, product.beds, product.greenhouse
+    )
     new_hash = BlockchainService.calculate_data_hash({
-        "productId": str(product.id),
         "batchCode": product.batchCode,
         "cropName": crop_name,
         "categoryName": cat_name,
@@ -727,14 +789,17 @@ def reseal_blockchain(request, pid):
         "harvestDate": product.harvestDate,
         "qualityStatus": product.qualityStatus,
         "totalQuantity": product.totalQuantity,
-        "unit": product.unit
+        "unit": product.unit,
+        "monitoringFingerprint": monitoring_fp,
     })
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     if not product.blockchain:
         product.blockchain = {}
     product.blockchain["dataHash"] = new_hash
+    product.blockchain["monitoringFingerprint"] = monitoring_fp
+    product.blockchain["txStatus"] = "UNCOMMITTED"
     product.blockchain["recordedAt"] = now_utc
-    product.blockchain["isVerified"] = True
+    product.blockchain["isVerified"] = False
 
     if product.statusHistory is None:
         product.statusHistory = []
@@ -744,7 +809,7 @@ def reseal_blockchain(request, pid):
         "changedBy": str(request.user.id) if hasattr(request.user, 'id') else "",
         "changedByName": getattr(request.user, 'name', 'Admin'),
         "changedByRole": getattr(request.user, 'role', 'admin'),
-        "note": f"Ký duyệt & Tái niêm phong Blockchain: {reason}"
+        "note": f"Cập nhật mã băm off-chain trước khi ghi Blockchain: {reason}"
     })
     product.save()
 
@@ -752,9 +817,103 @@ def reseal_blockchain(request, pid):
     broadcast("product_updated", p_dict)
     return Response({
         "success": True,
-        "message": "Đã tái niêm phong Blockchain cho lô sản phẩm thành công!",
+        "message": "Đã cập nhật mã băm off-chain thành công! Hãy thực hiện ghi nhận lên Blockchain Sepolia.",
         "data": p_dict
     })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticatedMongoUser])
+def register_blockchain_batch(request, pid):
+    """Ghi nhận lô nông sản lên Smart Contract Sepolia (tách riêng bước tạo off-chain)."""
+    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value]:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền ghi giao dịch Blockchain.")
+
+    product = Product.objects(id=ObjectId(pid)).first() if ObjectId.is_valid(pid) else Product.objects(batchCode=pid).first()
+    if not product:
+        raise ApiError(404, "Không tìm thấy lô sản phẩm.")
+
+    bc = product.blockchain or {}
+    if bc.get("txStatus") == "CONFIRMED":
+        raise ApiError(409, "Lô hàng này đã được xác nhận trên Blockchain (CONFIRMED).")
+    if bc.get("txStatus") == "PENDING" and bc.get("txHash"):
+        raise ApiError(409, "Giao dịch đang ở trạng thái PENDING. Vui lòng đối soát receipt thay vì gửi trùng.")
+
+    _check_phi_before_harvest(product.cropCycle, product.beds, product.harvestDate)
+
+    crop_name = getattr(product.crops, 'name', '') if product.crops else ''
+    cat_name = getattr(product.category, 'name', '') if product.category else ''
+    gh_name = getattr(product.greenhouse, 'name', '') if product.greenhouse else ''
+    monitoring_fp = bc.get("monitoringFingerprint") or BlockchainService.compute_monitoring_fingerprint(
+        product.cropCycle, product.beds, product.greenhouse
+    )
+    data_hash = BlockchainService.calculate_data_hash({
+        "batchCode": product.batchCode,
+        "cropName": crop_name,
+        "categoryName": cat_name,
+        "greenhouseName": gh_name,
+        "seedOrigin": product.seedOrigin,
+        "harvestDate": product.harvestDate,
+        "qualityStatus": product.qualityStatus,
+        "totalQuantity": product.totalQuantity,
+        "unit": product.unit,
+        "monitoringFingerprint": monitoring_fp,
+    })
+
+    onchain_res = BlockchainService.record_batch_on_chain(
+        batch_code=product.batchCode,
+        data_hash=data_hash,
+        product_id=str(product.id),
+        crop_name=crop_name,
+        greenhouse_name=gh_name,
+        harvest_date=product.harvestDate
+    )
+    onchain_res["monitoringFingerprint"] = monitoring_fp
+    product.blockchain = onchain_res
+    product.save()
+
+    p_dict = mongo_to_dict(product)
+    broadcast("product_updated", p_dict)
+    return Response({
+        "success": True,
+        "message": f"Trạng thái giao dịch Blockchain: {onchain_res.get('txStatus')}",
+        "data": p_dict,
+        "blockchain": onchain_res
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticatedMongoUser])
+def reconcile_blockchain_batch(request, pid):
+    """Đối soát receipt giao dịch PENDING trên Sepolia và cập nhật trạng thái MongoDB."""
+    product = Product.objects(id=ObjectId(pid)).first() if ObjectId.is_valid(pid) else Product.objects(batchCode=pid).first()
+    if not product:
+        raise ApiError(404, "Không tìm thấy lô sản phẩm.")
+
+    rec = BlockchainService.reconcile_transaction(mongo_to_dict(product))
+    if not product.blockchain:
+        product.blockchain = {}
+    product.blockchain["txStatus"] = rec.get("txStatus", product.blockchain.get("txStatus", "UNCOMMITTED"))
+    product.blockchain["isVerified"] = bool(rec.get("isVerified", False))
+    if rec.get("blockNumber") is not None:
+        product.blockchain["blockNumber"] = rec["blockNumber"]
+    product.save()
+
+    p_dict = mongo_to_dict(product)
+    broadcast("product_updated", p_dict)
+    return Response({
+        "success": True,
+        "message": f"Đã đối soát Blockchain: {product.blockchain.get('txStatus')}",
+        "data": p_dict,
+        "reconciliation": rec
+    })
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticatedMongoUser])
+def create_harvest_batch_srs(request):
+    """Endpoint chuẩn SRS /api/products/harvest/ ánh xạ sang product_list."""
+    return product_list(request._request)
 
 
 @api_view(['POST'])

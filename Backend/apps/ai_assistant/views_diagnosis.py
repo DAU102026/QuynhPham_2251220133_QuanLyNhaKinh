@@ -1,10 +1,17 @@
+import os
+import io
+import json
+import time
+import base64
 import datetime
 import logging
+from PIL import Image
 from bson import ObjectId
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from common.exceptions import ApiError
+from common.permissions import IsAuthenticatedMongoUser
 from common.upload import upload_image_to_cloudinary
 from common.throttling import AiRateThrottle
 from common.realtime import broadcast
@@ -20,35 +27,108 @@ from apps.ai_assistant.ai_diagnosis_service import (
 from common.serializers import mongo_to_dict
 
 logger = logging.getLogger(__name__)
+MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+ALLOWED_IMAGE_FORMATS = {"JPEG", "JPG", "PNG", "WEBP"}
+
+
+def _validate_image_bytes(raw_bytes: bytes, content_type: str = "") -> str:
+    """Kiểm tra kích thước <= 10MB và định dạng ảnh hợp lệ bằng PIL.Image.verify()."""
+    if not raw_bytes:
+        raise ApiError(400, "Tệp hình ảnh tải lên bị rỗng hoặc không hợp lệ.")
+    if len(raw_bytes) > MAX_IMAGE_SIZE_BYTES:
+        raise ApiError(400, "Kích thước ảnh vượt quá giới hạn tối đa 10MB.")
+    try:
+        img = Image.open(io.BytesIO(raw_bytes))
+        fmt = (img.format or "").upper()
+        img.verify()
+    except Exception:
+        raise ApiError(400, "Tệp tải lên không phải hình ảnh hợp lệ hoặc đã bị hỏng.")
+    if fmt and fmt not in ALLOWED_IMAGE_FORMATS:
+        raise ApiError(400, f"Định dạng ảnh '{fmt}' không được hỗ trợ (chỉ nhận JPG, PNG, WEBP).")
+    if fmt == "PNG":
+        return "image/png"
+    if fmt == "WEBP":
+        return "image/webp"
+    return content_type if content_type.startswith("image/") else "image/jpeg"
+
+
+def _load_evaluation_metrics() -> dict:
+    """Đọc số liệu đánh giá thực tế từ evaluation_report.json của mô hình cục bộ."""
+    report_path = os.path.join(
+        os.path.dirname(__file__), "..", "..", "models", "classifier", "evaluation_report.json"
+    )
+    if os.path.exists(report_path):
+        try:
+            with open(report_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            logger.warning(f"[Diagnosis View] Không thể đọc evaluation_report.json: {e}")
+    return {}
+
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([AiRateThrottle])
 def diagnose_pest(request):
     """
-    Chẩn đoán sâu bệnh qua ảnh (kèm upload Cloudinary) và triệu chứng
-    POST /api/diagnosis/pest
-    Tự động lưu vào Quản lý Sâu bệnh (PestObservation) và phát thông báo hệ thống khi phát hiện mầm bệnh
+    Chẩn đoán sâu bệnh qua ảnh và triệu chứng:
+    1. Validate ảnh <= 10MB & PIL.verify()
+    2. Chạy suy luận AI cục bộ + Gemini trước
+    3. Upload ảnh lên Cloudinary độc lập (storage_status tách biệt)
+    4. Lưu PestObservation kèm detections & các cờ trạng thái
     """
     image_url = None
+    diagnosis_image_input = None
+    uploaded_file = None
+    storage_status = "skipped"
+
     if 'image' in request.FILES:
-        image_url = upload_image_to_cloudinary(request.FILES['image'])
+        uploaded_file = request.FILES['image']
+        raw_bytes = uploaded_file.read()
+        validated_mime = _validate_image_bytes(raw_bytes, getattr(uploaded_file, 'content_type', '') or '')
+        b64_str = base64.b64encode(raw_bytes).decode('utf-8')
+        diagnosis_image_input = f"data:{validated_mime};base64,{b64_str}"
+        if hasattr(uploaded_file, 'seek'):
+            uploaded_file.seek(0)
     elif request.data.get('imageUrl'):
         image_url = request.data.get('imageUrl')
+        diagnosis_image_input = image_url
+        storage_status = "uploaded"
 
     symptoms = request.data.get('symptoms', '').strip()
     crop_type = request.data.get('cropType', '').strip()
     target_bed_id = request.data.get('bed') or request.data.get('bedId')
     crop_cycle_id = request.data.get('cropCycle')
 
-    if not image_url and not symptoms:
+    if not diagnosis_image_input and not symptoms:
         raise ApiError(400, "Vui lòng cung cấp hình ảnh lá cây hoặc mô tả triệu chứng bất thường.")
 
+    t_start = time.perf_counter()
     result = diagnose_plant_disease(
-        image_url=image_url,
+        image_url=diagnosis_image_input,
         symptoms=symptoms,
         crop_type=crop_type
     )
+    latency_sec = round(time.perf_counter() - t_start, 2)
+
+    # Upload Cloudinary độc lập sau khi suy luận AI hoàn tất
+    if uploaded_file is not None:
+        try:
+            if hasattr(uploaded_file, 'seek'):
+                uploaded_file.seek(0)
+            uploaded_url = upload_image_to_cloudinary(uploaded_file)
+            if uploaded_url:
+                image_url = uploaded_url
+                storage_status = "uploaded"
+            else:
+                storage_status = "failed"
+        except Exception as ce:
+            logger.warning(f"[Diagnosis View] Upload Cloudinary thất bại độc lập: {ce}")
+            storage_status = "failed"
+
+    result["storage_status"] = storage_status
+    inference_status = result.get("inference_status", "success")
+    gemini_status = result.get("gemini_status", "skipped")
 
     saved_observation = None
     if result.get('detected'):
@@ -85,6 +165,12 @@ def diagnose_pest(request):
                     'result': 'monitoring'
                 },
                 image=image_url,
+                detections=result.get('detections', []),
+                modelVersion=result.get('model_version'),
+                inference_status=inference_status,
+                gemini_status=gemini_status,
+                storage_status=storage_status,
+                is_healthy=bool(result.get('is_healthy', False)),
                 status='critical' if sev_str == 'critical' else 'monitoring'
             )
             obs.save()
@@ -138,6 +224,15 @@ def diagnose_pest(request):
     except Exception as e:
         logger.warning(f"[Diagnosis View] Không thể tạo thông báo: {e}")
 
+    eval_report = _load_evaluation_metrics()
+    total_samples = (
+        int(eval_report.get("train_samples", 0))
+        + int(eval_report.get("val_samples", 0))
+        + int(eval_report.get("test_samples", 0))
+    )
+    top1_pct = round(float(eval_report.get("test_top1_accuracy", 0)) * 100, 2) if eval_report else None
+    top3_pct = round(float(eval_report.get("test_top3_accuracy", 0)) * 100, 2) if eval_report else None
+
     return Response({
         "success": True,
         "data": {
@@ -147,16 +242,18 @@ def diagnose_pest(request):
             "savedToPestManagement": bool(saved_observation),
             "notification": saved_notification,
             "model_evaluation": {
-                "engine": "Mô hình Thị giác AI Chuyên sâu + VietGAP IPM",
-                "version": "v3.0-Vision-VietGAP-AI",
+                "engine": result.get("model_version") or eval_report.get("model") or "Hybrid AI Vision + VietGAP IPM",
+                "version": eval_report.get("model") or "mobilenet_v3_small_transfer",
+                "num_classes": eval_report.get("num_classes", 48),
+                "yolo_backend": result.get("yolo_backend"),
                 "detections_count": result.get("detections_count", 0),
-                "precision": 98.4,
-                "f1_score": 92.5,
-                "recall": 89.2,
-                "sample_count": 1450,
-                "latency_sec": 1.8,
+                "test_top1_accuracy": top1_pct,
+                "test_top3_accuracy": top3_pct,
+                "sample_count": total_samples or None,
+                "test_samples": eval_report.get("test_samples"),
+                "evaluated_at": eval_report.get("timestamp"),
+                "latency_sec": latency_sec,
                 "guardrail_status": "Đạt chuẩn quang học VietGAP & Khung định vị tự động",
-                "reliability_level": "Rất cao (Grade A+ AI Vision)",
                 "compliance": "Quy chuẩn Nông Nghiệp Thông Minh TCVN / VietGAP IPM 2026"
             }
         }
@@ -196,6 +293,40 @@ def diagnose_by_symptoms_only(request):
             }
         }
     })
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticatedMongoUser])
+def diagnose_history(request):
+    """Lấy lịch sử các ca chẩn đoán AI đã lưu trong PestObservation."""
+    limit = min(max(int(request.GET.get('limit', 20)), 1), 100)
+    page = max(int(request.GET.get('page', 1)), 1)
+    skip = (page - 1) * limit
+    qs = PestObservation.objects().order_by('-detectedDate')
+    total = qs.count()
+    items = [mongo_to_dict(item) for item in qs.skip(skip).limit(limit)]
+    return Response({
+        "success": True,
+        "data": items,
+        "totalCount": total,
+        "page": page,
+        "limit": limit
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticatedMongoUser])
+def diagnose_detail(request, did):
+    """Chi tiết một hồ sơ chẩn đoán theo ObjectId."""
+    if not ObjectId.is_valid(did):
+        raise ApiError(400, "ID chẩn đoán không hợp lệ.")
+    obs = PestObservation.objects(id=ObjectId(did)).first()
+    if not obs:
+        raise ApiError(404, "Không tìm thấy hồ sơ chẩn đoán.")
+    return Response({
+        "success": True,
+        "data": mongo_to_dict(obs)
+    })
+
 
 @api_view(['GET'])
 @permission_classes([AllowAny])

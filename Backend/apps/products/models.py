@@ -72,11 +72,12 @@ class Product(Document):
     blockchain = DictField(default=lambda: {
         "dataHash": None,
         "txHash": None,
+        "txStatus": "UNCOMMITTED",
         "contractAddress": None,
-        "network": "Sepolia Testnet / Provenance Ledger",
+        "network": "Sepolia Testnet",
         "blockNumber": None,
         "recordedAt": None,
-        "isVerified": True
+        "isVerified": False
     })
     qualityStatus = StringField(
         choices=ProductQuality.values,
@@ -116,4 +117,4 @@ class Product(Document):
     def clean(self):
         self.updatedAt = datetime.datetime.utcnow()
         if not self.sku:
-            self.sku = f"SKU-{self.batchCode or int(datetime.datetime.utcnow().timestamp()):X}"
+            self.sku = f"SKU-{self.batchCode or format(int(datetime.datetime.utcnow().timestamp()), 'X')}"

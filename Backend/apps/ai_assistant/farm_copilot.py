@@ -528,7 +528,7 @@ def trace_harvest_lot(code_or_url: str) -> dict:
     care_count = CareTask.objects(cropCycle=crop_cycle).count() if crop_cycle else (CareTask.objects(bed=bed).count() if bed else 0)
     pest_count = PestObservation.objects(cropCycle=crop_cycle).count() if crop_cycle else (PestObservation.objects(bed=bed).count() if bed else 0)
 
-    client_url = os.getenv("CLIENT_URL", "http://localhost:5173").rstrip('/')
+    client_url = os.getenv("CLIENT_URL", "http://localhost:3000").rstrip('/')
     trace_url = f"{client_url}/traceability?code={clean_code}"
     data_hash = product.blockchain.dataHash if (product and getattr(product, 'blockchain', None) and getattr(product.blockchain, 'dataHash', None)) else "Đã băm SHA-256 bảo chứng"
 

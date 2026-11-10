@@ -3,7 +3,7 @@ import io
 import base64
 import qrcode
 
-CLIENT_URL = os.getenv("CLIENT_URL", "http://localhost:5173")
+CLIENT_URL = os.getenv("CLIENT_URL", "http://localhost:3000")
 
 def get_trace_url(identifier: str, origin: str = None) -> str:
     base = (origin or CLIENT_URL).rstrip('/')
