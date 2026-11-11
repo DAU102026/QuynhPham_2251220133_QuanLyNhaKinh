@@ -251,14 +251,14 @@ export default function LoginPage({ initialMode = "login" }) {
             <em>một câu chuyện.</em>
           </h1>
           <p>
-            Hệ thống điều hành nông nghiệp thông minh: Quản lý nhà kính khép kín, tự động hóa quy trình chăm sóc IPM, kiểm soát cảm biến IoT và truy xuất nguồn gốc minh bạch.
+            Hệ thống điều hành nông nghiệp thông minh: Quản lý nhà kính khép kín, tự động hóa quy trình chăm sóc IPM, chẩn đoán sâu bệnh AI và truy xuất nguồn gốc minh bạch.
           </p>
         </div>
 
         <div className="auth-hero-stats">
           <div className="auth-stat-pill">
             <strong>24/7</strong>
-            <span>Giám sát IoT</span>
+            <span>Chẩn đoán bệnh AI</span>
           </div>
           <div className="auth-stat-pill">
             <strong>98%</strong>

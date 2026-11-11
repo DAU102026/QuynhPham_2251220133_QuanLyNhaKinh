@@ -284,12 +284,14 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
                 <div className="blockchain-strip-status">
                   {verifying ? (
                     <span className="badge-amber">Đang xác thực...</span>
-                  ) : verifyResult?.isValid ? (
+                  ) : verifyResult?.isValid || verifyResult?.status === "valid" ? (
                     <span className="badge-green">✅ VERIFIED AUTHENTIC</span>
-                  ) : verifyResult && !verifyResult.isValid ? (
+                  ) : verifyResult?.status === "invalid" ? (
                     <span className="badge-rose" style={{ background: "#e11d48", color: "#fff", fontWeight: "bold" }}>🚨 BỊ SAI LỆCH DỮ LIỆU</span>
+                  ) : verifyResult?.status === "not_registered" ? (
+                    <span className="badge-amber">⏳ CHƯA GHI ON-CHAIN</span>
                   ) : (
-                    <span className="badge-blue">🔒 ON-CHAIN SECURED</span>
+                    <span className="badge-amber">⚠️ CHƯA THỂ XÁC MINH RPC</span>
                   )}
                 </div>
               </div>

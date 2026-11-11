@@ -501,7 +501,7 @@ export default function ProductPage() {
           setItems((prev) => [savedProduct, ...prev]);
           setTotalCount((prev) => prev + 1);
         }
-        showToast("Tạo lô sản phẩm mới & cấp mã Blockchain thành công!", "success");
+        showToast("Tạo lô sản phẩm mới thành công (trạng thái UNCOMMITTED, sẵn sàng ghi Blockchain)!", "success");
       }
 
       setShowForm(false);
@@ -1306,7 +1306,7 @@ export default function ProductPage() {
               loadingText="Đang lưu sản phẩm..."
               icon="✓"
             >
-              {editingId ? "Cập nhật Sản Phẩm" : "Lưu & Cấp mã Blockchain"}
+              {editingId ? "Cập nhật Sản Phẩm" : "Lưu Lô Sản Phẩm"}
             </LoadingButton>
           </div>
         </form>

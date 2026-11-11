@@ -37,29 +37,6 @@ def upload_image_endpoint(request):
         "imageSize": f"{(file_obj.size / 1024):.2f} KB"
     })
 
-@api_view(['GET', 'POST', 'PUT', 'DELETE', 'PATCH'])
-@permission_classes([AllowAny])
-def v2_placeholder_endpoint(request, *args, **kwargs):
-    """Endpoint giữ chỗ tương thích cho các phân hệ thuộc Version 02"""
-    return Response({
-        "success": True,
-        "message": "Phân hệ thuộc lộ trình phát triển của Version 02.",
-        "data": []
-    })
-
-def safe_include(module_path, fallback_view=v2_placeholder_endpoint):
-    """Nạp an toàn module URLs nếu tồn tại, ngược lại trỏ về fallback endpoint"""
-    try:
-        import importlib
-        importlib.import_module(module_path)
-        return include(module_path)
-    except (ImportError, ModuleNotFoundError):
-        from django.urls import re_path
-        return include(([
-            path('', fallback_view),
-            re_path(r'^.*$', fallback_view),
-        ], None))
-
 urlpatterns = [
     # Health check
     path('', health_check, name='health_check'),
@@ -83,10 +60,12 @@ urlpatterns = [
     path('api/seed-batch/', include('apps.cultivation.urls_seed_batch')),
     path('api/crop/', include('apps.cultivation.urls_crop')),
 
-    # Products & Categories (Tự động nạp khi phân hệ Version 02 được thêm)
-    path('api/product/', safe_include('apps.products.urls')),
-    path('api/category/', safe_include('apps.products.urls_category')),
-    path('api/public/', safe_include('apps.products.urls_public')),
+    # Products & Categories
+    path('api/product/', include('apps.products.urls')),
+    path('api/products/harvest/', include('apps.products.urls_harvest')),
+    path('api/category/', include('apps.products.urls_category')),
+    path('api/public/traceability/', include('apps.traceability.urls_public')),
+    path('api/public/', include('apps.products.urls_public')),
 
     # Notifications
     path('api/notifications/', include('apps.notifications.urls')),
@@ -97,21 +76,22 @@ urlpatterns = [
     path('api/alert/', include('apps.environment.urls_alert')),
 
     # Pest Management & Diagnosis
-    path('api/pest/', safe_include('apps.ai_assistant.urls_pest')),
-    path('api/diagnosis/', safe_include('apps.ai_assistant.urls_diagnosis')),
+    path('api/pest/', include('apps.ai_assistant.urls_pest')),
+    path('api/diagnosis/', include('apps.ai_assistant.urls_diagnosis')),
+    path('api/ai/diagnose/', include('apps.ai_assistant.urls_diagnosis')),
 
     # Realtime SSE fallback
     path('api/realtime/events', realtime_events_endpoint, name='realtime_events'),
 
     # Traceability & QR Code
-    path('api/traceability/', safe_include('apps.traceability.urls')),
-    path('api/qr/', safe_include('apps.products.urls_qr')),
+    path('api/traceability/', include('apps.traceability.urls')),
+    path('api/qr/', include('apps.products.urls_qr')),
 
     # AI Chatbot Farm Copilot
-    path('api/chatbot/', safe_include('apps.ai_assistant.urls')),
+    path('api/chatbot/', include('apps.ai_assistant.urls')),
 
     # AI Training & Model Management (Admin Only)
-    path('api/ai/train/', safe_include('apps.ai_assistant.urls_training')),
+    path('api/ai/train/', include('apps.ai_assistant.urls_training')),
 
     # Centralized System Enums (Single Source of Truth)
     path('api/system/enums', system_enums_endpoint, name='system_enums'),

@@ -624,46 +624,39 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                     </div>
                   )}
 
-                  {/* Thanh điều khiển overlay & nhãn trạng thái */}
+                  {/* Thanh nhãn trạng thái */}
                   <div className="stage-controls-overlay">
                     <span className="stage-watermark-tag">
                       🎯 {((diagnosisData.detections && diagnosisData.detections.length) || (diagnosisData.bounding_boxes && diagnosisData.bounding_boxes.length) || 0) > 0
                         ? `${(diagnosisData.detections || diagnosisData.bounding_boxes).length} vùng tổn thương khoanh vị trí`
                         : (diagnosisData.is_healthy ? "Cây trồng khỏe mạnh" : "Thị giác AI")}
                     </span>
-
-                    {((diagnosisData.detections && diagnosisData.detections.length > 0) || (diagnosisData.bounding_boxes && diagnosisData.bounding_boxes.length > 0)) && (
-                      <div className="stage-mode-toggles">
-                        <button
-                          type="button"
-                          className={`btn-stage-toggle ${overlayMode === "interactive" ? "active" : ""}`}
-                          onClick={() => setOverlayMode("interactive")}
-                          title="Xem ảnh kèm khung Bounding Box tương tác (SVG / CSS)"
-                        >
-                          🔲 Khung AI ({(diagnosisData.detections || diagnosisData.bounding_boxes).length})
-                        </button>
-                        {diagnosisData.annotated_image && (
-                          <button
-                            type="button"
-                            className={`btn-stage-toggle ${overlayMode === "opencv" ? "active" : ""}`}
-                            onClick={() => setOverlayMode("opencv")}
-                            title="Xem ảnh OpenCV vẽ sẵn từ máy chủ"
-                          >
-                            🎨 Ảnh OpenCV
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className={`btn-stage-toggle ${overlayMode === "clean" ? "active" : ""}`}
-                          onClick={() => setOverlayMode("clean")}
-                          title="Xem ảnh gốc sạch không khung"
-                        >
-                          👁️ Ảnh gốc
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </div>
+              </div>
+
+              {/* Dải badge tách biệt trạng thái dịch vụ AI / Gemini / Storage */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px', marginBottom: '4px' }}>
+                {diagnosisData.model_version && (
+                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', fontWeight: 600 }}>
+                    🧠 {diagnosisData.model_version}
+                  </span>
+                )}
+                {diagnosisData.inference_status && (
+                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: diagnosisData.inference_status === 'success' ? '#eff6ff' : '#fef2f2', color: diagnosisData.inference_status === 'success' ? '#1d4ed8' : '#b91c1c', border: '1px solid #bfdbfe', fontWeight: 600 }}>
+                    ⚙️ Inference: {diagnosisData.inference_status}
+                  </span>
+                )}
+                {diagnosisData.gemini_status && (
+                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: diagnosisData.gemini_status === 'success' ? '#f5f3ff' : '#fffbeb', color: diagnosisData.gemini_status === 'success' ? '#6d28d9' : '#b45309', border: '1px solid #ddd6fe', fontWeight: 600 }}>
+                    ✨ Gemini: {diagnosisData.gemini_status}
+                  </span>
+                )}
+                {diagnosisData.storage_status && (
+                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: diagnosisData.storage_status === 'uploaded' ? '#f0fdf4' : '#f8fafc', color: diagnosisData.storage_status === 'uploaded' ? '#15803d' : '#475569', border: '1px solid #cbd5e1', fontWeight: 600 }}>
+                    ☁️ Storage: {diagnosisData.storage_status}
+                  </span>
+                )}
               </div>
 
               {/* Danh sách các ổ bệnh đa vùng được phát hiện hoặc thông báo khỏe mạnh */}

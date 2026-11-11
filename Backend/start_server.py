@@ -1,5 +1,6 @@
 import os
 import sys
+import socket
 import subprocess
 
 # Tự động kích hoạt .venv nếu người dùng chạy bằng python toàn cục
@@ -19,8 +20,20 @@ if hasattr(sys.stdout, 'reconfigure'):
     except Exception:
         pass
 
+
+def is_port_in_use(port: int, host: str = "127.0.0.1") -> bool:
+    """Kiểm tra cổng đã có tiến trình khác lắng nghe hay chưa để tránh xung đột trên Windows."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(1.0)
+        return sock.connect_ex((host, port)) == 0
+
+
 if __name__ == "__main__":
     port = int(os.getenv("PORT", 8020))
+    if is_port_in_use(port):
+        print(f"⚠️ Cổng {port} đã có máy chủ khác đang chạy! Vui lòng tắt tiến trình cũ trước khi khởi chạy lại.")
+        sys.exit(1)
+
     print(f"[Django Smart Farm] Khởi chạy Server ASGI (HTTP + WebSockets) trên cổng: {port}")
     uvicorn.run(
         "core.asgi:application",

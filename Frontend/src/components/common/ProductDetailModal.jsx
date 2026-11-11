@@ -14,6 +14,46 @@ export default function ProductDetailModal({
   const [blockchainVerify, setBlockchainVerify] = useState(null);
   const [verifying, setVerifying] = useState(false);
   const [resealing, setResealing] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
+
+  const handleRegisterOnChain = async () => {
+    setRegistering(true);
+    try {
+      const code = product._id || product.id || product.batchCode;
+      const res = await api.post(`/product/${encodeURIComponent(code)}/register-blockchain`);
+      const updated = res.data?.data;
+      if (updated?.blockchain) {
+        product.blockchain = updated.blockchain;
+      }
+      const vRes = await api.get(`/product/verify-blockchain/${encodeURIComponent(code)}`);
+      setBlockchainVerify(vRes.data?.verification || vRes.data?.data || null);
+      alert(res.data?.message || "Đã thực hiện ghi nhận lên Blockchain.");
+    } catch (err) {
+      alert(err.response?.data?.message || "Lỗi khi ghi nhận lên Blockchain Sepolia.");
+    } finally {
+      setRegistering(false);
+    }
+  };
+
+  const handleReconcile = async () => {
+    setReconciling(true);
+    try {
+      const code = product._id || product.id || product.batchCode;
+      const res = await api.post(`/product/${encodeURIComponent(code)}/reconcile-blockchain`);
+      const updated = res.data?.data;
+      if (updated?.blockchain) {
+        product.blockchain = updated.blockchain;
+      }
+      const vRes = await api.get(`/product/verify-blockchain/${encodeURIComponent(code)}`);
+      setBlockchainVerify(vRes.data?.verification || vRes.data?.data || null);
+      alert(res.data?.message || "Đã đối soát giao dịch Blockchain.");
+    } catch (err) {
+      alert(err.response?.data?.message || "Lỗi khi đối soát giao dịch.");
+    } finally {
+      setReconciling(false);
+    }
+  };
 
   const handleReseal = async () => {
     const reason = window.prompt(
@@ -28,19 +68,19 @@ export default function ProductDetailModal({
       const res = await api.post(`/product/${encodeURIComponent(code)}/reseal`, {
         reason: reason.trim(),
       });
-      alert("✅ Đã Ký duyệt và Tái niêm phong Blockchain thành công!");
+      alert(res.data?.message || "Đã cập nhật mã băm off-chain thành công!");
       const updatedProduct = res.data?.data;
-      if (updatedProduct?.blockchain?.dataHash) {
-        if (!product.blockchain) product.blockchain = {};
-        product.blockchain.dataHash = updatedProduct.blockchain.dataHash;
+      if (updatedProduct?.blockchain) {
+        product.blockchain = updatedProduct.blockchain;
       }
       setBlockchainVerify({
-        isValid: true,
+        isValid: false,
+        status: "not_registered",
         currentHash: updatedProduct?.blockchain?.dataHash || blockchainVerify?.currentHash,
         storedHash: updatedProduct?.blockchain?.dataHash || blockchainVerify?.currentHash,
       });
     } catch (err) {
-      alert(err.response?.data?.message || "Lỗi khi tái niêm phong Blockchain.");
+      alert(err.response?.data?.message || "Lỗi khi cập nhật mã băm.");
     } finally {
       setResealing(false);
     }
@@ -235,16 +275,18 @@ export default function ProductDetailModal({
                   <span>🛡️ CHỨNG THỰC BLOCKCHAIN BẤT BIẾN</span>
                   {verifying ? (
                     <span className="bc-verified" style={{ background: "#f59e0b" }}>Đang kiểm tra...</span>
-                  ) : blockchainVerify?.isValid ? (
+                  ) : blockchainVerify?.isValid || blockchainVerify?.status === "valid" ? (
                     <span className="bc-verified" style={{ background: "#10b981", color: "#fff" }}>✅ ON-CHAIN (Nguyên bản)</span>
-                  ) : blockchainVerify && !blockchainVerify.isValid ? (
+                  ) : blockchainVerify?.status === "invalid" ? (
                     <span className="bc-tampered" style={{ background: "#ef4444", color: "#fff", padding: "3px 8px", borderRadius: "4px", fontWeight: "bold" }}>🚨 BỊ SAI LỆCH (TAMPERED)</span>
+                  ) : blockchainVerify?.status === "not_registered" ? (
+                    <span className="bc-verified" style={{ background: "#f59e0b", color: "#fff" }}>⏳ CHƯA GHI ON-CHAIN</span>
                   ) : (
-                    <span className="bc-verified">✅ ON-CHAIN</span>
+                    <span className="bc-verified" style={{ background: "#64748b", color: "#fff" }}>⚠️ CHƯA THỂ XÁC MINH RPC</span>
                   )}
                 </div>
 
-                {blockchainVerify && !blockchainVerify.isValid && (
+                {blockchainVerify?.status === "invalid" && (
                   <div style={{
                     marginTop: "8px",
                     padding: "8px 10px",
@@ -256,39 +298,93 @@ export default function ProductDetailModal({
                     border: "1px dashed #ef4444"
                   }}>
                     <div>
-                      ⚠️ <strong>CẢNH BÁO TOÀN VẸN:</strong> Dữ liệu lô hàng (sản lượng hoặc ngày thu hoạch) đã bị chỉnh sửa sau khi niêm phong! Mã băm hiện thời không trùng khớp với Sổ cái Blockchain gốc.
+                      ⚠️ <strong>CẢNH BÁO TOÀN VẸN:</strong> Dữ liệu lô hàng đã bị chỉnh sửa sau khi niêm phong! Mã băm hiện thời không trùng khớp với Sổ cái Blockchain gốc.
                     </div>
-                    <button
-                      type="button"
-                      style={{
-                        marginTop: "8px",
-                        padding: "6px 12px",
-                        background: "#059669",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: "5px",
-                        cursor: resealing ? "not-allowed" : "pointer",
-                        fontWeight: "600",
-                        fontSize: "12px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px"
-                      }}
-                      disabled={resealing}
-                      onClick={handleReseal}
-                    >
-                      {resealing ? "⏳ Đang tái niêm phong..." : "🔄 Ký duyệt & Tái niêm phong Sổ cái (Tắt cảnh báo)"}
-                    </button>
+                    {product.blockchain?.txStatus !== "CONFIRMED" && (
+                      <button
+                        type="button"
+                        style={{
+                          marginTop: "8px",
+                          padding: "6px 12px",
+                          background: "#059669",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: "5px",
+                          cursor: resealing ? "not-allowed" : "pointer",
+                          fontWeight: "600",
+                          fontSize: "12px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px"
+                        }}
+                        disabled={resealing}
+                        onClick={handleReseal}
+                      >
+                        {resealing ? "⏳ Đang cập nhật..." : "🔄 Cập nhật Hash off-chain"}
+                      </button>
+                    )}
                   </div>
                 )}
 
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "8px" }}>
+                  {product.blockchain?.txStatus !== "CONFIRMED" && (
+                    <button
+                      type="button"
+                      disabled={registering}
+                      onClick={handleRegisterOnChain}
+                      style={{
+                        padding: "6px 12px",
+                        background: "#0284c7",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: registering ? "not-allowed" : "pointer",
+                        fontWeight: "600",
+                        fontSize: "12px",
+                      }}
+                    >
+                      {registering ? "⏳ Đang gửi Sepolia..." : "⛓️ Ghi nhận lên Sepolia (registerBatch)"}
+                    </button>
+                  )}
+                  {product.blockchain?.txHash && product.blockchain?.txStatus !== "CONFIRMED" && (
+                    <button
+                      type="button"
+                      disabled={reconciling}
+                      onClick={handleReconcile}
+                      style={{
+                        padding: "6px 12px",
+                        background: "#d97706",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: reconciling ? "not-allowed" : "pointer",
+                        fontWeight: "600",
+                        fontSize: "12px",
+                      }}
+                    >
+                      {reconciling ? "⏳ Đang đối soát..." : "🔍 Đối soát Receipt"}
+                    </button>
+                  )}
+                </div>
+
+                <div className="bc-hash-row" style={{ marginTop: "6px" }}>
+                  <span className="bc-label">Trạng thái TX:</span>
+                  <strong>{product.blockchain?.txStatus || "UNCOMMITTED"}</strong>
+                  {product.blockchain?.blockNumber ? ` • Block #${product.blockchain.blockNumber}` : ""}
+                </div>
+                {product.blockchain?.txHash && (
+                  <div className="bc-hash-row" style={{ marginTop: "4px" }}>
+                    <span className="bc-label">TxHash:</span>
+                    <code title={product.blockchain.txHash}>{product.blockchain.txHash}</code>
+                  </div>
+                )}
                 <div className="bc-hash-row" style={{ marginTop: "6px" }}>
                   <span className="bc-label">Data Hash (Gốc):</span>
                   <code title={product.blockchain.dataHash}>
                     {product.blockchain.dataHash}
                   </code>
                 </div>
-                {blockchainVerify && !blockchainVerify.isValid && (
+                {blockchainVerify?.status === "invalid" && (
                   <div className="bc-hash-row" style={{ marginTop: "4px" }}>
                     <span className="bc-label" style={{ color: "#ef4444" }}>Hash tính lại:</span>
                     <code style={{ color: "#b91c1c", borderColor: "#fca5a5" }} title={blockchainVerify.currentHash}>
@@ -297,7 +393,7 @@ export default function ProductDetailModal({
                   </div>
                 )}
                 <div className="bc-network">
-                  Mạng lưới: {product.blockchain.network || "Sepolia Testnet / Provenance Ledger"}
+                  Mạng lưới: {product.blockchain.network || "Sepolia Testnet"}
                 </div>
               </div>
             )}

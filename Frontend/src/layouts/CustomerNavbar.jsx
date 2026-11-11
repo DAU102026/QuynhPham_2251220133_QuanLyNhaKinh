@@ -83,7 +83,7 @@ export default function CustomerNavbar({ onOpenCart }) {
             </Link>
           )}
 
-          {/* Giỏ hàng Button */}
+          {/* Giỏ hàng Button (tạm ẩn theo yêu cầu)
           <button
             type="button"
             className="cust-cart-btn"
@@ -98,6 +98,7 @@ export default function CustomerNavbar({ onOpenCart }) {
             <span className="cust-cart-label">Giỏ hàng</span>
             {cartCount > 0 && <span className="cust-cart-badge">{cartCount}</span>}
           </button>
+          */}
 
           {/* User Auth Section */}
           {isAuthenticated ? (
