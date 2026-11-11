@@ -1,0 +1,398 @@
+/* ==========================================================================
+   MODULE TRUY XUẤT NGUỒN GỐC (TRACEABILITY PAGE) - MODERN DESIGN SYSTEM
+   ========================================================================== */
+
+.trace-page-container {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding-bottom: 50px;
+  color: var(--text, #17251d);
+  font-family: inherit;
+}
+
+.trace-page-container.is-customer-mode {
+  padding: 24px clamp(16px, 3.5vw, 48px) 60px;
+}
+
+.trace-page-container.is-workspace-mode {
+  padding: 0 0 50px 0;
+}
+
+/* ── ADMIN SHORTCUT ALERT (KHI ADMIN Ở TRANG CUSTOMER) ── */
+.trace-admin-shortcut-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  color: #1e40af;
+  font-size: 13.5px;
+  box-shadow: 0 2px 8px rgba(30, 64, 175, 0.06);
+}
+
+.trace-admin-shortcut-alert .alert-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trace-admin-shortcut-alert .alert-icon {
+  flex-shrink: 0;
+  color: #2563eb;
+}
+
+.trace-admin-shortcut-alert .alert-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 12.5px;
+  border-radius: 8px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.trace-admin-shortcut-alert .alert-btn:hover {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+}
+
+@media (max-width: 768px) {
+  .trace-admin-shortcut-alert {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ── 1. HEADER BANNER ── */
+.trace-header-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 20px;
+  background: linear-gradient(135deg, #064e3b 0%, #065f46 55%, #0f766e 100%);
+  color: #ffffff;
+  padding: 30px 34px;
+  border-radius: 20px;
+  box-shadow: 0 12px 30px -6px rgba(6, 78, 59, 0.3);
+  position: relative;
+  overflow: hidden;
+}
+
+.trace-header-banner::after {
+  content: "🔗";
+  position: absolute;
+  right: 25px;
+  bottom: -20px;
+  font-size: 130px;
+  opacity: 0.12;
+  pointer-events: none;
+  line-height: 1;
+}
+
+.trace-banner-left {
+  max-width: 820px;
+  z-index: 1;
+}
+
+.trace-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: #a7f3d0;
+  margin-bottom: 8px;
+}
+
+.trace-eyebrow span.pulse-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+  animation: trace-pulse 2s infinite;
+}
+
+@keyframes trace-pulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+  70% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+.trace-banner-title {
+  font-size: 30px;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0 0 10px 0;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+}
+
+.trace-banner-desc {
+  font-size: 14.5px;
+  color: #d1fae5;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.trace-banner-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  z-index: 1;
+}
+
+/* ── 2. KPI METRICS CARDS ── */
+.trace-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.trace-kpi-card {
+  background: #ffffff;
+  border: 1px solid var(--border, #e3e9df);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 4px 15px rgba(23, 56, 43, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.trace-kpi-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px rgba(23, 56, 43, 0.08);
+}
+
+.trace-kpi-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.trace-kpi-icon.emerald { background: #dcfce7; color: #166534; }
+.trace-kpi-icon.blue { background: #dbeafe; color: #1e40af; }
+.trace-kpi-icon.amber { background: #fef3c7; color: #92400e; }
+.trace-kpi-icon.rose { background: #ffe4e6; color: #9f1239; }
+
+.trace-kpi-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trace-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.trace-kpi-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.trace-kpi-sub {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 3. SEARCH & LOOKUP BOX ── */
+.trace-search-card {
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid var(--border, #e3e9df);
+  box-shadow: 0 4px 15px rgba(23, 56, 43, 0.04);
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.trace-search-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.trace-search-input-wrap {
+  position: relative;
+  flex: 1;
+}
+
+.trace-search-input {
+  width: 100%;
+  padding: 12px 16px 12px 42px;
+  font-size: 14.5px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  outline: none;
+  background: #f8fafc;
+  transition: all 0.2s ease;
+}
+
+.trace-search-input:focus {
+  border-color: #10b981;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.15);
+}
+
+.trace-input-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  font-size: 18px;
+  pointer-events: none;
+}
+
+.trace-recent-chips {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.trace-chip {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.trace-chip:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+/* ── 4. BLOCKCHAIN INTEGRITY BADGE ── */
+.trace-blockchain-badge-card {
+  background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+  border: 1.5px solid #86efac;
+  border-radius: 16px;
+  padding: 18px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.trace-hash-pill {
+  font-family: monospace;
+  font-size: 12px;
+  font-weight: 700;
+  background: #ffffff;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  cursor: pointer;
+}
+
+/* ── 5. TIMELINE STAGES ── */
+.trace-timeline-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.trace-stage-card {
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid var(--border, #e3e9df);
+  box-shadow: 0 4px 15px rgba(23, 56, 43, 0.04);
+  padding: 22px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.trace-stage-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.trace-stage-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+
+.trace-stage-icon.emerald { background: #dcfce7; color: #166534; }
+.trace-stage-icon.blue { background: #dbeafe; color: #1e40af; }
+.trace-stage-icon.amber { background: #fef3c7; color: #92400e; }
+.trace-stage-icon.rose { background: #ffe4e6; color: #9f1239; }
+.trace-stage-icon.purple { background: #f3e8ff; color: #7e22ce; }
+
+.trace-stage-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .trace-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .trace-header-banner {
+    padding: 22px 20px;
+  }
+  .trace-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .trace-search-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

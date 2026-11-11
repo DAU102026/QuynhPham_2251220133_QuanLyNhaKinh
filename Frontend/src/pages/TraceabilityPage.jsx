@@ -100,6 +100,12 @@ export default function TraceabilityPage({ isWorkspace = false }) {
   const [copiedHash, setCopiedHash] = useState(false);
 
   const loadData = async () => {
+    const token =
+      localStorage.getItem("accessToken") ||
+      sessionStorage.getItem("accessToken");
+    if (!token || token === "null" || token === "undefined") {
+      return;
+    }
     try {
       const [prodRes, ghRes, cycleRes, cropRes] = await Promise.all([
         api.get("/product?limit=50"),
@@ -340,17 +346,30 @@ export default function TraceabilityPage({ isWorkspace = false }) {
               <span
                 className="trace-kpi-value"
                 style={{
-                  color: blockchainProof && !blockchainProof.isValid ? "#e11d48" : undefined
+                  color:
+                    blockchainProof?.status === "invalid"
+                      ? "#e11d48"
+                      : blockchainProof?.status === "not_registered" || blockchainProof?.status === "verification_unavailable"
+                      ? "#d97706"
+                      : undefined
                 }}
               >
-                {blockchainProof?.isValid
-                  ? "Nguyên bản"
-                  : blockchainProof && !blockchainProof.isValid
+                {blockchainProof?.isValid || blockchainProof?.status === "valid"
+                  ? "Nguyên bản (Verified)"
+                  : blockchainProof?.status === "invalid"
                   ? "🚨 Sai lệch dữ liệu"
-                  : "Đã lưu sổ cái"}
+                  : blockchainProof?.status === "not_registered"
+                  ? "⏳ Chưa ghi on-chain"
+                  : "⚠️ Chưa thể xác minh"}
               </span>
               <span className="trace-kpi-sub">
-                {blockchainProof && !blockchainProof.isValid ? "Bị chỉnh sửa sau niêm phong" : "SHA-256 Immutability Check"}
+                {blockchainProof?.status === "invalid"
+                  ? "Bị chỉnh sửa sau niêm phong"
+                  : blockchainProof?.status === "not_registered"
+                  ? "Lô mới tạo off-chain (UNCOMMITTED)"
+                  : blockchainProof?.status === "verification_unavailable"
+                  ? "Chưa kết nối được Sepolia RPC/Contract"
+                  : "SHA-256 On-Chain Immutability Check"}
               </span>
             </div>
           </div>
