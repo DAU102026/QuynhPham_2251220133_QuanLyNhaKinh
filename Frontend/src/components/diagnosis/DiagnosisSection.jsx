@@ -1,11 +1,15 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import api from "../../api/client";
+import { compressImageClient } from "../../utils/imageCompressor";
 import "./DiagnosisSection.css";
 
 export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSuccess }) {
   const [selectedFile, setSelectedFile] = useState(null);
   const [imageUrlInput, setImageUrlInput] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
+  const [isResolvingUrl, setIsResolvingUrl] = useState(false);
+  const [urlResolveError, setUrlResolveError] = useState(null);
+  const [resolvedPayloadUrl, setResolvedPayloadUrl] = useState("");
   const [symptoms, setSymptoms] = useState("");
   const [cropType, setCropType] = useState("");
   const [dbCrops, setDbCrops] = useState(crops || []);
@@ -19,6 +23,71 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
   const [resolvedStatus, setResolvedStatus] = useState(false);
   const [hoveredBoxIdx, setHoveredBoxIdx] = useState(null);
   const [overlayMode, setOverlayMode] = useState("interactive"); // 'interactive' | 'opencv' | 'clean'
+
+  // Image dimension mapping for accurate bounding box overlay
+  const stageImgRef = useRef(null);
+  const [imgMetrics, setImgMetrics] = useState({
+    renderedWidth: 0,
+    renderedHeight: 0,
+    offsetX: 0,
+    offsetY: 0
+  });
+
+  const updateImageMetrics = useCallback(() => {
+    if (!stageImgRef.current) return;
+    const img = stageImgRef.current;
+    const rw = img.clientWidth || img.offsetWidth;
+    const rh = img.clientHeight || img.offsetHeight;
+    const nw = img.naturalWidth || rw;
+    const nh = img.naturalHeight || rh;
+
+    if (!rw || !rh) return;
+
+    const imgRatio = nw / nh;
+    const elemRatio = rw / rh;
+
+    let actualW = rw;
+    let actualH = rh;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    // Account for object-fit: contain aspect ratio offsets
+    if (Math.abs(imgRatio - elemRatio) > 0.01) {
+      if (imgRatio > elemRatio) {
+        // Letterboxed top and bottom
+        actualH = rw / imgRatio;
+        offsetY = (rh - actualH) / 2;
+      } else {
+        // Pillarboxed left and right
+        actualW = rh * imgRatio;
+        offsetX = (rw - actualW) / 2;
+      }
+    }
+
+    setImgMetrics({
+      renderedWidth: actualW,
+      renderedHeight: actualH,
+      offsetX: img.offsetLeft + offsetX,
+      offsetY: img.offsetTop + offsetY
+    });
+  }, []);
+
+  useEffect(() => {
+    updateImageMetrics();
+    const handleResize = () => updateImageMetrics();
+    window.addEventListener("resize", handleResize);
+
+    let observer = null;
+    if (window.ResizeObserver && stageImgRef.current) {
+      observer = new ResizeObserver(() => updateImageMetrics());
+      observer.observe(stageImgRef.current);
+    }
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      if (observer) observer.disconnect();
+    };
+  }, [updateImageMetrics, diagnosisData, overlayMode]);
 
   // Tải danh sách cây trồng trực tiếp từ CSDL (/api/crop)
   useEffect(() => {
@@ -71,11 +140,102 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
     "Mạng tơ li ti, lá lấm tấm vàng"
   ];
 
+  // Lắng nghe sự kiện Paste (Ctrl+V) toàn cục để dán trực tiếp ảnh từ clipboard
+  useEffect(() => {
+    const handlePaste = (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.indexOf("image") !== -1) {
+          const file = items[i].getAsFile();
+          if (file) {
+            setSelectedFile(file);
+            setImageUrlInput("");
+            setResolvedPayloadUrl("");
+            setUrlResolveError(null);
+            setIsResolvingUrl(false);
+            setPreviewUrl(URL.createObjectURL(file));
+            setError("");
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, []);
+
+  // Tự động phân giải ảnh từ URL hoặc bài viết web khi người dùng nhập/dán URL
+  useEffect(() => {
+    const raw = imageUrlInput.trim();
+    if (!raw) {
+      if (!selectedFile) {
+        setPreviewUrl("");
+        setResolvedPayloadUrl("");
+        setUrlResolveError(null);
+        setIsResolvingUrl(false);
+      }
+      return;
+    }
+
+    if (selectedFile) return;
+
+    // Kiểm tra nhanh định dạng ảnh trực tiếp
+    const isDirectImage = /\.(jpeg|jpg|png|webp|bmp|gif)(\?.*)?$/i.test(raw);
+
+    if (isDirectImage) {
+      setPreviewUrl(raw);
+      setResolvedPayloadUrl(raw);
+      setUrlResolveError(null);
+      setIsResolvingUrl(false);
+      return;
+    }
+
+    // Với link bài viết web, link Google Images hoặc link không có đuôi ảnh rõ ràng
+    const timer = setTimeout(async () => {
+      let targetUrl = raw;
+      if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
+        if (targetUrl.includes(".") && targetUrl.length > 5) {
+          targetUrl = "https://" + targetUrl;
+        } else {
+          return;
+        }
+      }
+
+      setIsResolvingUrl(true);
+      setUrlResolveError(null);
+
+      try {
+        const res = await api.get("/diagnosis/resolve-image-url", {
+          params: { url: targetUrl },
+          timeout: 12000
+        });
+        if (res.data?.success && res.data?.dataUri) {
+          setPreviewUrl(res.data.dataUri);
+          setResolvedPayloadUrl(res.data.resolvedUrl || targetUrl);
+          setUrlResolveError(null);
+        } else {
+          setUrlResolveError("Không tìm thấy hình ảnh nào tại trang web này.");
+        }
+      } catch (err) {
+        const msg = err.response?.data?.message || "Không thể tải ảnh từ địa chỉ này (bị chặn bản quyền hoặc URL không hợp lệ).";
+        setUrlResolveError(msg);
+      } finally {
+        setIsResolvingUrl(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [imageUrlInput, selectedFile]);
+
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
       setSelectedFile(file);
       setImageUrlInput("");
+      setResolvedPayloadUrl("");
+      setUrlResolveError(null);
+      setIsResolvingUrl(false);
       setPreviewUrl(URL.createObjectURL(file));
       setError("");
     }
@@ -84,12 +244,36 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
   const handleUrlChange = (e) => {
     const url = e.target.value;
     setImageUrlInput(url);
-    if (url.trim()) {
-      setSelectedFile(null);
-      setPreviewUrl(url.trim());
-      setError("");
-    } else {
+    if (!url.trim()) {
       setPreviewUrl("");
+      setResolvedPayloadUrl("");
+      setUrlResolveError(null);
+      setIsResolvingUrl(false);
+    } else {
+      setSelectedFile(null);
+      setError("");
+    }
+  };
+
+  const handleImageLoadError = async () => {
+    if (!imageUrlInput.trim() || selectedFile) return;
+    setIsResolvingUrl(true);
+    try {
+      const res = await api.get("/diagnosis/resolve-image-url", {
+        params: { url: imageUrlInput.trim() },
+        timeout: 12000
+      });
+      if (res.data?.success && res.data?.dataUri) {
+        setPreviewUrl(res.data.dataUri);
+        setResolvedPayloadUrl(res.data.resolvedUrl || imageUrlInput.trim());
+        setUrlResolveError(null);
+      } else {
+        setUrlResolveError("Không thể tải ảnh từ địa chỉ này do chính sách bảo mật/chặn chia sẻ ngoài của trang web.");
+      }
+    } catch {
+      setUrlResolveError("Không thể hiển thị ảnh từ địa chỉ này. Vui lòng tải ảnh về máy tính rồi chọn tệp trực tiếp.");
+    } finally {
+      setIsResolvingUrl(false);
     }
   };
 
@@ -97,6 +281,9 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
     setSelectedFile(null);
     setImageUrlInput("");
     setPreviewUrl("");
+    setResolvedPayloadUrl("");
+    setUrlResolveError(null);
+    setIsResolvingUrl(false);
   };
 
   const handleAddSymptom = (text) => {
@@ -107,7 +294,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedFile && !imageUrlInput.trim() && !symptoms.trim()) {
+    if (!selectedFile && !imageUrlInput.trim() && !resolvedPayloadUrl && !symptoms.trim()) {
       setError("Vui lòng tải ảnh chụp thực tế hoặc nhập mô tả triệu chứng bất thường!");
       return;
     }
@@ -119,9 +306,10 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
       const effectiveCrop = isCustomCrop ? customCropInput.trim() : cropType;
       let res;
       if (selectedFile) {
-        // Gửi qua multipart/form-data
+        // Tối ưu hóa: Nén ảnh phía client (Canvas) trước khi gửi để giảm dung lượng và tăng tốc tải lên
+        const fileToSend = await compressImageClient(selectedFile, 1024, 0.82);
         const formData = new FormData();
-        formData.append("image", selectedFile);
+        formData.append("image", fileToSend);
         if (symptoms.trim()) formData.append("symptoms", symptoms.trim());
         if (effectiveCrop) formData.append("cropType", effectiveCrop);
         if (bedId) formData.append("bedId", bedId);
@@ -130,7 +318,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
       } else {
         // Gửi qua JSON payload
         res = await api.post("/diagnosis/pest", {
-          imageUrl: imageUrlInput.trim() || undefined,
+          imageUrl: (resolvedPayloadUrl || imageUrlInput).trim() || undefined,
           symptoms: symptoms.trim() || undefined,
           cropType: effectiveCrop || undefined,
           bedId: bedId || undefined
@@ -165,6 +353,9 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
     setSelectedFile(null);
     setImageUrlInput("");
     setPreviewUrl("");
+    setResolvedPayloadUrl("");
+    setUrlResolveError(null);
+    setIsResolvingUrl(false);
     setSymptoms("");
     setError("");
     setResolvedStatus(false);
@@ -246,9 +437,44 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                 📸 Ảnh chụp thực tế lá / thân / quả bệnh <span className="agri-required">*</span>
               </label>
 
-              {previewUrl ? (
+              {isResolvingUrl ? (
+                <div className="diag-preview-loading">
+                  <div className="spinner-dot"></div>
+                  <span>Đang tải và nạp ảnh từ địa chỉ web...</span>
+                </div>
+              ) : urlResolveError ? (
                 <div className="dropzone-preview-wrap diag-preview-box">
-                  <img src={previewUrl} alt="Mẫu bệnh cần quét" className="dropzone-preview-img" />
+                  <div className="diag-preview-error-card">
+                    <span className="diag-error-icon">⚠️</span>
+                    <div className="diag-error-title">Không thể hiển thị ảnh từ địa chỉ này</div>
+                    <div className="diag-error-desc">{urlResolveError}</div>
+                    <div className="diag-error-hint">
+                      💡 <b>Mẹo khắc phục:</b>
+                      <ul style={{ margin: "4px 0 0 16px", padding: 0 }}>
+                        <li>Nhấp chuột phải vào ảnh trên trang web &gt; chọn <b>"Sao chép địa chỉ hình ảnh"</b> (Copy image address).</li>
+                        <li>Hoặc lưu ảnh về máy tính rồi bấm vào ô chọn tệp phía trên.</li>
+                      </ul>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="dropzone-remove-btn"
+                    onClick={handleClearImage}
+                    title="Xóa đổi ảnh khác"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : previewUrl ? (
+                <div className="dropzone-preview-wrap diag-preview-box">
+                  <img
+                    src={previewUrl}
+                    alt="Mẫu bệnh cần quét"
+                    className="dropzone-preview-img"
+                    referrerPolicy="no-referrer"
+                    crossOrigin="anonymous"
+                    onError={handleImageLoadError}
+                  />
                   <button
                     type="button"
                     className="dropzone-remove-btn"
@@ -263,7 +489,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                   <span className="agri-dropzone-icon">📷</span>
                   <span className="agri-dropzone-text">Bấm vào đây để chọn ảnh lá cây bị bệnh</span>
                   <span className="agri-dropzone-hint">
-                    Hỗ trợ JPG, PNG, WEBP — Tự động trích xuất các đốm nấm và tổn thương
+                    Hỗ trợ JPG, PNG, WEBP — Hoặc nhấn <b>Ctrl + V</b> để dán ảnh trực tiếp
                   </span>
                   <input
                     type="file"
@@ -278,22 +504,20 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                 <span className="url-input-label">Hoặc dán URL ảnh trực tiếp:</span>
                 <input
                   className="agri-input url-input-field"
-                  placeholder="https://.../anh-la-benh.jpg"
+                  placeholder="Dán link ảnh (.jpg, .png), link bài viết hoặc Google Images..."
                   value={imageUrlInput}
                   onChange={handleUrlChange}
                 />
+                <span className="url-input-hint">
+                  💡 Hỗ trợ: Sao chép địa chỉ hình ảnh, link Google Images, hoặc link bài viết có ảnh bệnh
+                </span>
               </div>
             </div>
 
             <div className="diag-col-details">
               <div className="diag-grid-2">
                 <div className="agri-field">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                    <label className="agri-label" style={{ marginBottom: 0 }}>Loại cây trồng</label>
-                    <span style={{ fontSize: "11px", color: "#166534", background: "#dcfce7", padding: "2px 6px", borderRadius: "10px", fontWeight: "600" }}>
-                      {dbCrops.length > 0 ? `📦 CSDL (${dbCrops.length})` : "Đang tải..."}
-                    </span>
-                  </div>
+                  <label className="agri-label">Loại cây trồng</label>
 
                   <select
                     className="agri-select"
@@ -311,7 +535,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                     <option value="">✨ Tự động nhận diện từ ảnh (AI Auto-detect)</option>
 
                     {dbCrops.length > 0 && (
-                      <optgroup label="🌱 Giống cây trong CSDL Nhà kính">
+                      <optgroup label="🌱 Giống cây trồng nhà kính">
                         {dbCrops.map((c) => (
                           <option key={c._id} value={c.name}>
                             🌿 {c.name} {c.soilType ? `(Đất ${c.soilType})` : ""}
@@ -522,7 +746,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
             <div className="result-left-column">
               {/* Ảnh đã quét kèm lớp phủ Bounding Box AI trực tiếp trên ảnh */}
               <div className="result-image-card">
-                <div className="stage-image-container">
+                <div className="stage-image-container" style={{ position: 'relative', display: 'inline-block', lineHeight: 0, maxWidth: '100%', verticalAlign: 'middle', margin: '0 auto', padding: 0 }}>
                   <img
                     src={
                       overlayMode === "opencv" && diagnosisData.annotated_image
@@ -531,43 +755,92 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                     }
                     alt="Ảnh nông sản chẩn đoán bệnh học"
                     className="stage-main-image"
+                    style={{ display: 'block', maxWidth: '100%', maxHeight: '520px', width: 'auto', height: 'auto', margin: 0, padding: 0 }}
                   />
 
                   {/* Lớp phủ Bounding Box Vector trực tiếp trên ảnh (CSS / SVG Overlay) */}
                   {overlayMode !== "opencv" && overlayMode !== "clean" && (
-                    <div className="bbox-overlay-layer">
+                    <div
+                      className="bbox-overlay-layer"
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        pointerEvents: 'none'
+                      }}
+                    >
                       {((diagnosisData.detections && diagnosisData.detections.length > 0)
                         ? diagnosisData.detections
                         : (diagnosisData.bounding_boxes || [])
                       ).map((box, idx) => {
-                        const rawCoords = box.box_2d || box.box;
-                        if (!rawCoords || rawCoords.length !== 4) return null;
+                        let ymin = 0, xmin = 0, ymax = 0, xmax = 0;
+                        if (box.box_2d && Array.isArray(box.box_2d) && box.box_2d.length === 4) {
+                          // Chuẩn Gemini / Multi-Lesion box_2d: [ymin, xmin, ymax, xmax] 0-1000
+                          [ymin, xmin, ymax, xmax] = box.box_2d.map(Number);
+                        } else if (box.box && Array.isArray(box.box) && box.box.length === 4) {
+                          // Chuẩn OpenCV / YOLO [x1, y1, x2, y2]
+                          const [b0, b1, b2, b3] = box.box.map(Number);
+                          if (Math.max(b0, b1, b2, b3) <= 1.0) {
+                            xmin = b0 * 1000;
+                            ymin = b1 * 1000;
+                            xmax = b2 * 1000;
+                            ymax = b3 * 1000;
+                          } else {
+                            xmin = Math.min(b0, b2);
+                            ymin = Math.min(b1, b3);
+                            xmax = Math.max(b0, b2);
+                            ymax = Math.max(b1, b3);
+                          }
+                        } else if (Array.isArray(box) && box.length === 4) {
+                          [ymin, xmin, ymax, xmax] = box.map(Number);
+                        } else {
+                          return null;
+                        }
 
-                        // Tọa độ chuẩn hóa [ymin, xmin, ymax, xmax] trên thang 0 - 1000
-                        const ymin = Math.max(0, Math.min(1000, Number(rawCoords[0]) || 0));
-                        const xmin = Math.max(0, Math.min(1000, Number(rawCoords[1]) || 0));
-                        const ymax = Math.max(ymin + 2, Math.min(1000, Number(rawCoords[2]) || 0));
-                        const xmax = Math.max(xmin + 2, Math.min(1000, Number(rawCoords[3]) || 0));
+                        // Validate that ymax > ymin and xmax > xmin (swap if inverted)
+                        if (ymin > ymax) [ymin, ymax] = [ymax, ymin];
+                        if (xmin > xmax) [xmin, xmax] = [xmax, xmin];
 
-                        // Chuyển sang phần trăm CSS chính xác theo vùng ảnh thực tế
-                        const topPct = (ymin / 10).toFixed(2);
-                        const leftPct = (xmin / 10).toFixed(2);
-                        const widthPct = ((xmax - xmin) / 10).toFixed(2);
-                        const heightPct = ((ymax - ymin) / 10).toFixed(2);
+                        // Clamp strictly to 0 - 1000 scale
+                        ymin = Math.max(0, Math.min(990, ymin));
+                        xmin = Math.max(0, Math.min(990, xmin));
+                        ymax = Math.max(ymin + 12, Math.min(1000, ymax));
+                        xmax = Math.max(xmin + 12, Math.min(1000, xmax));
+
+                        // Convert [ymin, xmin, ymax, xmax] (0-1000) using percentages directly so it never drifts
+                        const top = `${(ymin / 1000) * 100}%`;
+                        const left = `${(xmin / 1000) * 100}%`;
+                        const height = `${((ymax - ymin) / 1000) * 100}%`;
+                        const width = `${((xmax - xmin) / 1000) * 100}%`;
 
                         const isHovered = hoveredBoxIdx === idx;
-                        const isCritical = box.severity === 'critical' || (box.disease_name && (box.disease_name.includes('thối') || box.disease_name.includes('sương mai') || box.disease_name.includes('cháy')));
-                        const themeColor = isCritical ? '#ef4444' : '#f59e0b';
+                        const diagName = box.chan_doan || box.disease_name || box.vietnamese_name || '';
+                        const diagLower = diagName.toLowerCase();
+                        const isCritical = box.severity === 'critical' || diagLower.includes('thối') || diagLower.includes('sương mai') || diagLower.includes('cháy');
+                        const isWhiteOrMildew = diagLower.includes('phấn trắng') || diagLower.includes('rỉ trắng') || diagLower.includes('đốm trắng') || diagLower.includes('white');
+                        const isLeafSpot = diagLower.includes('đốm lá') || diagLower.includes('mắt cua') || diagLower.includes('đốm vòng') || diagLower.includes('rỉ sắt');
+
+                        // Màu sắc nổi bật, tương phản sắc nét trên nền lá xanh hoặc nền tối
+                        const themeColor = isCritical
+                          ? '#ef4444' // Đỏ tươi cho bệnh nặng / thối quả
+                          : isWhiteOrMildew
+                          ? '#06b6d4' // Neon Cyan rực rỡ tương phản cao trên đốm trắng / phấn trắng lá
+                          : isLeafSpot
+                          ? '#f59e0b' // Vàng cam hổ phách cho đốm lá
+                          : '#10b981'; // Xanh ngọc
+
                         const themeBg = isHovered
-                          ? (isCritical ? 'rgba(239, 68, 68, 0.30)' : 'rgba(245, 158, 11, 0.30)')
-                          : (isCritical ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)');
+                          ? (isCritical ? 'rgba(239, 68, 68, 0.35)' : isWhiteOrMildew ? 'rgba(6, 182, 212, 0.32)' : 'rgba(245, 158, 11, 0.30)')
+                          : (isCritical ? 'rgba(239, 68, 68, 0.14)' : isWhiteOrMildew ? 'rgba(6, 182, 212, 0.12)' : 'rgba(245, 158, 11, 0.14)');
 
                         // Dynamic Label Placement
                         const labelPos = box.label_position || (ymin < 40 ? 'inside_top_left' : (ymax > 950 ? 'inside_top_left' : 'outside_top_left'));
-                        const confPct = typeof box.confidence === 'number'
-                          ? (box.confidence <= 1 ? Math.round(box.confidence * 100) : Math.round(box.confidence))
+                        const confPct = typeof (box.do_tin_cay !== undefined ? box.do_tin_cay : box.confidence) === 'number'
+                          ? ((box.do_tin_cay || box.confidence) <= 1 ? Math.round((box.do_tin_cay || box.confidence) * 100) : Math.round(box.do_tin_cay || box.confidence))
                           : 88;
-                        const tagText = box.label_text || `${box.disease_name || box.vietnamese_name || 'Ổ bệnh'} ${confPct}%`;
+                        const tagText = box.label_text || `${diagName || 'Tổn thương'} ${confPct}%`;
 
                         return (
                           <div
@@ -575,10 +848,10 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                             className={`bbox-box-rect ${isHovered ? 'bbox-hovered' : ''}`}
                             style={{
                               position: 'absolute',
-                              top: `${topPct}%`,
-                              left: `${leftPct}%`,
-                              width: `${widthPct}%`,
-                              height: `${heightPct}%`,
+                              top,
+                              left,
+                              width,
+                              height,
                               border: `2px solid ${themeColor}`,
                               backgroundColor: themeBg,
                               boxShadow: isHovered ? `0 0 10px ${themeColor}, inset 0 0 6px ${themeColor}` : '0 1px 4px rgba(0,0,0,0.45)',
@@ -591,7 +864,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                             }}
                             onMouseEnter={() => setHoveredBoxIdx(idx)}
                             onMouseLeave={() => setHoveredBoxIdx(null)}
-                            title={`Ổ #${idx + 1}: ${tagText} [${box.area_type || 'Vùng tổn thương'}]`}
+                            title={`Ổ #${idx + 1}: ${tagText} ${box.spatial_anchor ? `[${box.spatial_anchor}]` : ''}`}
                           >
                             <div
                               className="bbox-tag-badge"
@@ -629,34 +902,10 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                     <span className="stage-watermark-tag">
                       🎯 {((diagnosisData.detections && diagnosisData.detections.length) || (diagnosisData.bounding_boxes && diagnosisData.bounding_boxes.length) || 0) > 0
                         ? `${(diagnosisData.detections || diagnosisData.bounding_boxes).length} vùng tổn thương khoanh vị trí`
-                        : (diagnosisData.is_healthy ? "Cây trồng khỏe mạnh" : "Thị giác AI")}
+                        : (diagnosisData.diagnosis_status === 'uncertain' ? "Chưa xác định rõ (Cần ảnh rõ hơn)" : (diagnosisData.is_healthy ? "Cây trồng khỏe mạnh" : "Thị giác AI"))}
                     </span>
                   </div>
                 </div>
-              </div>
-
-              {/* Dải badge tách biệt trạng thái dịch vụ AI / Gemini / Storage */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px', marginBottom: '4px' }}>
-                {diagnosisData.model_version && (
-                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', fontWeight: 600 }}>
-                    🧠 {diagnosisData.model_version}
-                  </span>
-                )}
-                {diagnosisData.inference_status && (
-                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: diagnosisData.inference_status === 'success' ? '#eff6ff' : '#fef2f2', color: diagnosisData.inference_status === 'success' ? '#1d4ed8' : '#b91c1c', border: '1px solid #bfdbfe', fontWeight: 600 }}>
-                    ⚙️ Inference: {diagnosisData.inference_status}
-                  </span>
-                )}
-                {diagnosisData.gemini_status && (
-                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: diagnosisData.gemini_status === 'success' ? '#f5f3ff' : '#fffbeb', color: diagnosisData.gemini_status === 'success' ? '#6d28d9' : '#b45309', border: '1px solid #ddd6fe', fontWeight: 600 }}>
-                    ✨ Gemini: {diagnosisData.gemini_status}
-                  </span>
-                )}
-                {diagnosisData.storage_status && (
-                  <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: diagnosisData.storage_status === 'uploaded' ? '#f0fdf4' : '#f8fafc', color: diagnosisData.storage_status === 'uploaded' ? '#15803d' : '#475569', border: '1px solid #cbd5e1', fontWeight: 600 }}>
-                    ☁️ Storage: {diagnosisData.storage_status}
-                  </span>
-                )}
               </div>
 
               {/* Danh sách các ổ bệnh đa vùng được phát hiện hoặc thông báo khỏe mạnh */}
@@ -682,7 +931,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                       const confPct = typeof box.confidence === 'number'
                         ? (box.confidence <= 1 ? Math.round(box.confidence * 100) : Math.round(box.confidence))
                         : 88;
-                      const tagText = box.label_text || `${box.disease_name || box.vietnamese_name || 'Ổ bệnh'} ${confPct}%`;
+                      const tagText = box.label_text || `${box.disease_name || box.chan_doan || box.vietnamese_name || 'Ổ bệnh'} ${confPct}%`;
                       const areaType = box.area_type || (box.label_text && box.label_text.includes('thủng') ? 'Lỗ thủng trên lá' : 'Vết tổn thương');
                       return (
                         <span
@@ -704,7 +953,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                             transform: isHovered ? 'scale(1.04)' : 'none',
                             transition: 'all 0.15s ease'
                           }}
-                          title={`Phân loại vùng: ${areaType} | Tọa độ: [${box.box_2d ? box.box_2d.join(', ') : ''}] | Vị trí nhãn: ${box.label_position || 'inside_top_left'}`}
+                          title={`Phân loại vùng: ${box.spatial_anchor ? `[${box.spatial_anchor}] ` : ''}${areaType} | Tọa độ: [${box.box_2d ? box.box_2d.join(', ') : ''}] | Vị trí nhãn: ${box.label_position || 'inside_top_left'}`}
                         >
                           <span style={{
                             width: '6px',

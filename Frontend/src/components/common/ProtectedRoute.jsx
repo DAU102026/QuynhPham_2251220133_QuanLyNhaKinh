@@ -4,7 +4,9 @@ import ForbiddenPage from "../../pages/ForbiddenPage";
 
 export default function ProtectedRoute({ allowedRoles, children }) {
   const { user, role, loading } = useAuth();
-  const token = localStorage.getItem("accessToken");
+  const token =
+    localStorage.getItem("accessToken") ||
+    sessionStorage.getItem("accessToken");
   const location = useLocation();
 
   if (!token) {

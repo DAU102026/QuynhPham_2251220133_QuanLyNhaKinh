@@ -2,13 +2,13 @@ import axios from "axios";
 
 // Cơ chế Pub/Sub lắng nghe trạng thái mạng toàn cục cho TopLoadingBar
 const loadingListeners = new Set();
-let activeCount = 0;
+const activeRequests = new Set();
 
 function notifyListeners() {
-  const isLoading = activeCount > 0;
+  const isLoading = activeRequests.size > 0;
   loadingListeners.forEach((fn) => {
     try {
-      fn(isLoading, activeCount);
+      fn(isLoading, activeRequests.size);
     } catch (e) {
       // ignore
     }
@@ -20,11 +20,111 @@ export function subscribeApiLoading(callback) {
   return () => loadingListeners.delete(callback);
 }
 
+// ── SWR (Stale-While-Revalidate) In-Memory Cache ──
+const getCache = new Map();
+const CACHE_FRESH_TTL = 15000; // 15 giây hoàn toàn fresh (0ms latency)
+const CACHE_STALE_TTL = 60000; // 60 giây chấp nhận trả dữ liệu cũ và revalidate nền
+
+export function clearApiCache() {
+  getCache.clear();
+}
+
+function getCacheKey(config) {
+  const paramsStr = config.params ? JSON.stringify(config.params) : "";
+  return `${config.url}::${paramsStr}`;
+}
+
+function isCacheable(config) {
+  if (config.method?.toLowerCase() !== "get") return false;
+  if (config.noCache || config.headers?.["Cache-Control"] === "no-cache") return false;
+  const url = config.url || "";
+  // Không cache các endpoint thời gian thực hoặc thông báo động
+  if (
+    url.includes("/environment/sensor/latest") ||
+    url.includes("/notifications/unread") ||
+    url.includes("/diagnosis") ||
+    url.includes("/user/me")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const defaultAdapter = axios.getAdapter(axios.defaults.adapter);
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api",
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
+  },
+  adapter: async (config) => {
+    // Kiểm tra cache cho GET request
+    if (isCacheable(config)) {
+      const cacheKey = getCacheKey(config);
+      const cached = getCache.get(cacheKey);
+      const now = Date.now();
+
+      if (cached) {
+        const age = now - cached.timestamp;
+        if (age < CACHE_FRESH_TTL) {
+          // Trả về dữ liệu ngay lập tức không cần round-trip mạng
+          return {
+            data: cached.data,
+            status: 200,
+            statusText: "OK",
+            headers: cached.headers || {},
+            config,
+            request: {},
+          };
+        } else if (age < CACHE_STALE_TTL) {
+          // Stale-While-Revalidate: Revalidate ngầm ở background
+          setTimeout(() => {
+            defaultAdapter({ ...config, silent: true, noCache: true })
+              .then((res) => {
+                if (res.status === 200) {
+                  getCache.set(cacheKey, {
+                    data: res.data,
+                    headers: res.headers,
+                    timestamp: Date.now(),
+                  });
+                }
+              })
+              .catch(() => {});
+          }, 0);
+
+          return {
+            data: cached.data,
+            status: 200,
+            statusText: "OK",
+            headers: cached.headers || {},
+            config,
+            request: {},
+          };
+        }
+      }
+    }
+
+    // Thực hiện gọi mạng thông thường
+    const response = await defaultAdapter(config);
+
+    // Lưu cache nếu là GET hợp lệ
+    if (isCacheable(config) && response.status === 200) {
+      const cacheKey = getCacheKey(config);
+      getCache.set(cacheKey, {
+        data: response.data,
+        headers: response.headers,
+        timestamp: Date.now(),
+      });
+    }
+
+    // Xóa cache khi có mutation thành công (POST, PUT, PATCH, DELETE)
+    const method = config.method?.toLowerCase();
+    if (method && ["post", "put", "patch", "delete"].includes(method)) {
+      clearApiCache();
+    }
+
+    return response;
   },
 });
 
@@ -41,15 +141,26 @@ api.interceptors.request.use(
     }
     const isSilent = Boolean(config.silent || config.headers?.["X-Silent"]);
     config._isSilent = isSilent;
+
     if (!isSilent) {
-      activeCount++;
+      const reqId = `${Date.now()}_${Math.random()}`;
+      config._reqId = reqId;
+      activeRequests.add(reqId);
       notifyListeners();
+
+      // Watchdog an toàn: tự động gỡ request sau 6s để tránh treo thanh loading bar
+      setTimeout(() => {
+        if (activeRequests.has(reqId)) {
+          activeRequests.delete(reqId);
+          notifyListeners();
+        }
+      }, 6000);
     }
     return config;
   },
   (error) => {
-    if (!error.config?._isSilent) {
-      activeCount = Math.max(0, activeCount - 1);
+    if (error.config?._reqId && activeRequests.has(error.config._reqId)) {
+      activeRequests.delete(error.config._reqId);
       notifyListeners();
     }
     return Promise.reject(error);
@@ -72,16 +183,16 @@ const processQueue = (error, token = null) => {
 
 api.interceptors.response.use(
   (response) => {
-    if (!response.config?._isSilent) {
-      activeCount = Math.max(0, activeCount - 1);
+    if (response.config?._reqId && activeRequests.has(response.config._reqId)) {
+      activeRequests.delete(response.config._reqId);
       notifyListeners();
     }
     return response;
   },
   async (error) => {
     const originalRequest = error.config;
-    if (!originalRequest?._isSilent) {
-      activeCount = Math.max(0, activeCount - 1);
+    if (originalRequest?._reqId && activeRequests.has(originalRequest._reqId)) {
+      activeRequests.delete(originalRequest._reqId);
       notifyListeners();
     }
 
@@ -94,11 +205,16 @@ api.interceptors.response.use(
       url.includes("/user/register") ||
       url.includes("/user/refreshtoken");
 
-    if (status === 403 && (error.response?.data?.message?.includes("vô hiệu hóa") || error.response?.data?.message?.includes("tạm khóa"))) {
+    if (
+      status === 403 &&
+      (error.response?.data?.message?.includes("vô hiệu hóa") ||
+        error.response?.data?.message?.includes("tạm khóa"))
+    ) {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("user");
       sessionStorage.removeItem("accessToken");
       sessionStorage.removeItem("user");
+      clearApiCache();
       window.dispatchEvent(new Event("auth-change"));
     }
 
@@ -139,6 +255,7 @@ api.interceptors.response.use(
         localStorage.removeItem("user");
         sessionStorage.removeItem("accessToken");
         sessionStorage.removeItem("user");
+        clearApiCache();
         window.dispatchEvent(new Event("auth-change"));
         return Promise.reject(error);
       } finally {

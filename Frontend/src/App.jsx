@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Link, NavLink, useLocation, Outlet, Navigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -18,32 +18,63 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import ProtectedRoute from "./components/common/ProtectedRoute";
 
-// Internal Farm Workspace Pages
-import HomePage from "./pages/HomePage";
-import GreenhousePage from "./pages/GreenhousePage";
-import CropCyclePage from "./pages/CropCyclePage";
-import CarePage from "./pages/CarePage";
-import EnvironmentPage from "./pages/EnvironmentPage";
-import ProductPage from "./pages/ProductPage";
-import TraceabilityPage from "./pages/TraceabilityPage";
-import LoginPage from "./pages/LoginPage";
+// Core UI & Shell Components (Load immediately)
 import NotificationBell from "./pages/NotificationBell";
 import UserDropdown from "./pages/UserDropdown";
-import UserManagementPage from "./pages/UserManagementPage";
-import ForbiddenPage from "./pages/ForbiddenPage";
-import ReportsPage from "./pages/ReportsPage";
 import FloatingChatbot from "./components/chatbot/FloatingChatbot";
 import TopLoadingBar from "./components/common/TopLoadingBar";
 import ErrorBoundary from "./components/common/ErrorBoundary";
-
-// Customer E-Commerce Layout & Pages
 import CustomerLayout from "./layouts/CustomerLayout";
-import CustomerHomePage from "./pages/customer/CustomerHomePage";
-import AboutPage from "./pages/customer/AboutPage";
-import ShopPage from "./pages/customer/ShopPage";
-import ProductDetailPage from "./pages/customer/ProductDetailPage";
-import ContactPage from "./pages/customer/ContactPage";
-import CustomerProfilePage from "./pages/customer/CustomerProfilePage";
+
+// Code Splitting: Lazy-loaded pages to reduce initial bundle size & load instant
+const HomePage = lazy(() => import("./pages/HomePage"));
+const GreenhousePage = lazy(() => import("./pages/GreenhousePage"));
+const CropCyclePage = lazy(() => import("./pages/CropCyclePage"));
+const CarePage = lazy(() => import("./pages/CarePage"));
+const EnvironmentPage = lazy(() => import("./pages/EnvironmentPage"));
+const ProductPage = lazy(() => import("./pages/ProductPage"));
+const TraceabilityPage = lazy(() => import("./pages/TraceabilityPage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
+const ForbiddenPage = lazy(() => import("./pages/ForbiddenPage"));
+const ReportsPage = lazy(() => import("./pages/ReportsPage"));
+
+// Customer E-Commerce Lazy Pages
+const CustomerHomePage = lazy(() => import("./pages/customer/CustomerHomePage"));
+const AboutPage = lazy(() => import("./pages/customer/AboutPage"));
+const ShopPage = lazy(() => import("./pages/customer/ShopPage"));
+const ProductDetailPage = lazy(() => import("./pages/customer/ProductDetailPage"));
+const ContactPage = lazy(() => import("./pages/customer/ContactPage"));
+const CustomerProfilePage = lazy(() => import("./pages/customer/CustomerProfilePage"));
+
+function PageFallback() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        minHeight: "50vh",
+        flexDirection: "column",
+        gap: "12px",
+        color: "#64748b",
+      }}
+    >
+      <div
+        style={{
+          width: "32px",
+          height: "32px",
+          border: "3px solid #e2e8f0",
+          borderTopColor: "#10b981",
+          borderRadius: "50%",
+          animation: "pageSpin 0.7s linear infinite",
+        }}
+      />
+      <span style={{ fontSize: "0.875rem", fontWeight: 500 }}>Đang tải trang...</span>
+      <style>{`@keyframes pageSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
+    </div>
+  );
+}
 
 function LogoutModal({ onConfirm, onCancel }) {
   return (
@@ -182,7 +213,6 @@ function AppShell() {
             </div>
             <div className="store-switch-text">
               <span className="store-switch-title">Cửa Hàng</span>
-              {/* <span className="store-switch-sub">Trang mua sắm & QR ➔</span> */}
             </div>
             <ArrowUpRight size={15} strokeWidth={2} className="store-switch-arrow" />
           </Link>
@@ -316,7 +346,9 @@ function AppShell() {
 
         {/* Nội dung trang quản trị con */}
         <ErrorBoundary title="Lỗi hiển thị trang phân hệ quản trị">
-          <Outlet />
+          <Suspense fallback={<PageFallback />}>
+            <Outlet />
+          </Suspense>
         </ErrorBoundary>
       </main>
 
@@ -331,67 +363,71 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <CartProvider>
-          <Routes>
-            {/* ── 1. CỔNG THƯƠNG MẠI ĐIỆN TỬ & KHÁCH HÀNG (CUSTOMER PORTAL) ── */}
-            <Route element={<CustomerLayout />}>
-              <Route path="/" element={<CustomerHomePage />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="/shop" element={<ShopPage />} />
-              <Route path="/shop/:id" element={<ProductDetailPage />} />
-              <Route path="/product/:id" element={<ProductDetailPage />} />
-              <Route path="/contact" element={<ContactPage />} />
-              <Route path="/traceability" element={<TraceabilityPage />} />
-              <Route path="/trace/:pid" element={<TraceabilityPage />} />
+          <Suspense fallback={<PageFallback />}>
+            <Routes>
+              {/* ── 1. CỔNG THƯƠNG MẠI ĐIỆN TỬ & KHÁCH HÀNG (CUSTOMER PORTAL) ── */}
+              <Route element={<CustomerLayout />}>
+                <Route path="/" element={<CustomerHomePage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/shop" element={<ShopPage />} />
+                <Route path="/shop/:id" element={<ProductDetailPage />} />
+                <Route path="/product/:id" element={<ProductDetailPage />} />
+                <Route path="/contact" element={<ContactPage />} />
+                <Route path="/traceability" element={<TraceabilityPage />} />
+                <Route path="/trace/:pid" element={<TraceabilityPage />} />
+                <Route
+                  path="/profile"
+                  element={
+                    <ProtectedRoute>
+                      <CustomerProfilePage />
+                    </ProtectedRoute>
+                  }
+                />
+              </Route>
+
+              {/* ── 2. XÁC THỰC & BẢO MẬT ── */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/403" element={<ForbiddenPage />} />
+
+              {/* ── 3. KHÔNG GIAN QUẢN TRỊ NỘI BỘ (FARM WORKSPACE - CHỈ ADMIN / MANAGER / STAFF) ── */}
               <Route
-                path="/profile"
                 element={
-                  <ProtectedRoute>
-                    <CustomerProfilePage />
+                  <ProtectedRoute allowedRoles={["admin", "manager", "staff"]}>
+                    <AppShell />
                   </ProtectedRoute>
                 }
-              />
-            </Route>
+              >
+                <Route path="/workspace" element={<HomePage />} />
+                <Route path="/admin" element={<Navigate to="/workspace" replace />} />
+                <Route path="/dashboard" element={<Navigate to="/workspace" replace />} />
+                <Route path="/greenhouses" element={<GreenhousePage />} />
+                <Route path="/crop-cycles" element={<CropCyclePage />} />
+                <Route path="/care" element={<CarePage />} />
+                <Route path="/environment" element={<EnvironmentPage />} />
+                <Route
+                  path="/products"
+                  element={
+                    <ProtectedRoute allowedRoles={["admin", "manager"]}>
+                      <ProductPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/workspace/traceability" element={<TraceabilityPage isWorkspace={true} />} />
+                <Route
+                  path="/users"
+                  element={
+                    <ProtectedRoute allowedRoles={["admin", "manager"]}>
+                      <UserManagementPage />
+                    </ProtectedRoute>
+                  }
+                />
+              </Route>
 
-            {/* ── 2. XÁC THỰC & BẢO MẬT ── */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/403" element={<ForbiddenPage />} />
-
-            {/* ── 3. KHÔNG GIAN QUẢN TRỊ NỘI BỘ (FARM WORKSPACE - CHỈ ADMIN / MANAGER / STAFF) ── */}
-            <Route
-              element={
-                <ProtectedRoute allowedRoles={["admin", "manager", "staff"]}>
-                  <AppShell />
-                </ProtectedRoute>
-              }
-            >
-              <Route path="/workspace" element={<HomePage />} />
-              <Route path="/greenhouses" element={<GreenhousePage />} />
-              <Route path="/crop-cycles" element={<CropCyclePage />} />
-              <Route path="/care" element={<CarePage />} />
-              <Route path="/environment" element={<EnvironmentPage />} />
-              <Route
-                path="/products"
-                element={
-                  <ProtectedRoute allowedRoles={["admin", "manager"]}>
-                    <ProductPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/workspace/traceability" element={<TraceabilityPage isWorkspace={true} />} />
-              <Route
-                path="/users"
-                element={
-                  <ProtectedRoute allowedRoles={["admin", "manager"]}>
-                    <UserManagementPage />
-                  </ProtectedRoute>
-                }
-              />
-            </Route>
-
-            {/* Chuyển hướng các đường dẫn không xác định về Trang chủ Cửa hàng */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              {/* Chuyển hướng các đường dẫn không xác định về Trang chủ Cửa hàng */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         </CartProvider>
       </AuthProvider>
     </BrowserRouter>

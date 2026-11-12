@@ -104,6 +104,13 @@ export default function TraceabilityPage({ isWorkspace = false }) {
       localStorage.getItem("accessToken") ||
       sessionStorage.getItem("accessToken");
     if (!token || token === "null" || token === "undefined") {
+      // Khách vãng lai / người tiêu dùng ẩn danh: Tải danh sách sản phẩm công khai để hiển thị gợi ý tra cứu
+      try {
+        const publicRes = await api.get("/public/products?limit=50");
+        setRecentProducts(publicRes.data?.data || []);
+      } catch (e) {
+        console.warn("Lỗi tải nông sản công khai:", e);
+      }
       return;
     }
     try {

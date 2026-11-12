@@ -121,18 +121,18 @@ export default function LoginPage({ initialMode = "login" }) {
       };
 
       let redirectTarget = location.state?.from?.pathname;
-      if (!redirectTarget || redirectTarget === "/login") {
+      if (!redirectTarget || redirectTarget === "/login" || redirectTarget === "/admin" || redirectTarget === "/dashboard") {
         if (userRole === "user") {
           redirectTarget = "/"; // Cổng Mua Sắm & Khách Hàng
         } else {
-          redirectTarget = "/greenhouses"; // Không gian Quản trị Nhà kính
+          redirectTarget = "/workspace"; // Trang Tổng quan (Dashboard) phân hệ Quản trị
         }
       }
 
       if (userRole === "user") {
         setMessage("Đăng nhập thành công! Đang chuyển đến Cổng Nông Sản & Khách Hàng...");
       } else {
-        setMessage(`Đăng nhập thành công với vai trò ${ROLE_LABELS[userRole] || userRole}! Đang vào không gian quản trị...`);
+        setMessage(`Đăng nhập thành công với vai trò ${ROLE_LABELS[userRole] || userRole}! Đang chuyển đến Trang Tổng quan (Dashboard)...`);
       }
       setTimeout(() => navigate(redirectTarget, { replace: true }), 450);
     } catch (error) {
