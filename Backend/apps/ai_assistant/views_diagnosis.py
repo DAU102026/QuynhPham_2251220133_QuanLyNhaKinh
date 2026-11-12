@@ -5,6 +5,7 @@ import time
 import base64
 import datetime
 import logging
+import concurrent.futures
 from PIL import Image
 from bson import ObjectId
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
@@ -29,6 +30,20 @@ from common.serializers import mongo_to_dict
 logger = logging.getLogger(__name__)
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_IMAGE_FORMATS = {"JPEG", "JPG", "PNG", "WEBP"}
+_bg_pool = concurrent.futures.ThreadPoolExecutor(max_workers=3)
+
+def _async_upload_cloudinary(raw_bytes, obs_id_str):
+    """Tác vụ chạy ngầm upload ảnh lên Cloudinary mà không chặn phản hồi HTTP của người dùng."""
+    try:
+        url = upload_image_to_cloudinary(raw_bytes)
+        if url and obs_id_str:
+            PestObservation.objects(id=ObjectId(obs_id_str)).update_one(
+                set__image=url,
+                set__storage_status="uploaded"
+            )
+            logger.info(f"[Async Cloudinary] Đã hoàn tất upload ngầm cho hồ sơ {obs_id_str}: {url}")
+    except Exception as e:
+        logger.warning(f"[Async Cloudinary] Lỗi upload ngầm Cloudinary: {e}")
 
 
 def _validate_image_bytes(raw_bytes: bytes, content_type: str = "") -> str:
@@ -91,12 +106,27 @@ def diagnose_pest(request):
         if hasattr(uploaded_file, 'seek'):
             uploaded_file.seek(0)
     elif request.data.get('imageUrl'):
-        image_url = request.data.get('imageUrl')
-        diagnosis_image_input = image_url
+        raw_image_url = str(request.data.get('imageUrl', '')).strip()
+        from common.image_resolver import clean_potential_image_url, resolve_and_fetch_image
+        clean_url = clean_potential_image_url(raw_image_url)
+        resolved_url, raw_bytes, mime = resolve_and_fetch_image(clean_url)
+        if raw_bytes and mime:
+            b64_str = base64.b64encode(raw_bytes).decode('utf-8')
+            diagnosis_image_input = f"data:{mime};base64,{b64_str}"
+            image_url = resolved_url or clean_url
+        else:
+            image_url = clean_url
+            diagnosis_image_input = clean_url
         storage_status = "uploaded"
 
-    symptoms = request.data.get('symptoms', '').strip()
-    crop_type = request.data.get('cropType', '').strip()
+    raw_symptoms = request.data.get('symptoms', '')
+    if isinstance(raw_symptoms, list):
+        symptoms = ", ".join(str(s).strip() for s in raw_symptoms if s).strip()
+    else:
+        symptoms = str(raw_symptoms or '').strip()
+
+    raw_crop = request.data.get('cropType') or request.data.get('crop') or ''
+    crop_type = str(raw_crop).strip()
     target_bed_id = request.data.get('bed') or request.data.get('bedId')
     crop_cycle_id = request.data.get('cropCycle')
 
@@ -111,20 +141,13 @@ def diagnose_pest(request):
     )
     latency_sec = round(time.perf_counter() - t_start, 2)
 
-    # Upload Cloudinary độc lập sau khi suy luận AI hoàn tất
-    if uploaded_file is not None:
-        try:
-            if hasattr(uploaded_file, 'seek'):
-                uploaded_file.seek(0)
-            uploaded_url = upload_image_to_cloudinary(uploaded_file)
-            if uploaded_url:
-                image_url = uploaded_url
-                storage_status = "uploaded"
-            else:
-                storage_status = "failed"
-        except Exception as ce:
-            logger.warning(f"[Diagnosis View] Upload Cloudinary thất bại độc lập: {ce}")
-            storage_status = "failed"
+    # Xử lý Cloudinary bất đồng bộ (Non-blocking): Không làm treo request chẩn đoán
+    pending_cloudinary_bytes = None
+    if uploaded_file is not None and 'raw_bytes' in locals() and raw_bytes:
+        pending_cloudinary_bytes = raw_bytes
+        storage_status = "uploaded"
+    elif image_url:
+        storage_status = "uploaded"
 
     result["storage_status"] = storage_status
     inference_status = result.get("inference_status", "success")
@@ -164,7 +187,7 @@ def diagnose_pest(request):
                     'method': 'chemical' if treatment_dict.get('chemical') else 'biological',
                     'result': 'monitoring'
                 },
-                image=image_url,
+                image=image_url or (diagnosis_image_input if (diagnosis_image_input and len(diagnosis_image_input) < 1000) else None),
                 detections=result.get('detections', []),
                 modelVersion=result.get('model_version'),
                 inference_status=inference_status,
@@ -176,6 +199,10 @@ def diagnose_pest(request):
             obs.save()
             saved_observation = mongo_to_dict(obs)
             broadcast("pest_created", saved_observation)
+
+            # Đẩy tác vụ tải ảnh Cloudinary vào luồng chạy ngầm
+            if pending_cloudinary_bytes:
+                _bg_pool.submit(_async_upload_cloudinary, pending_cloudinary_bytes, str(obs.id))
         except Exception as e:
             logger.warning(f"[Diagnosis View] Không thể tự động lưu PestObservation: {e}")
 
@@ -267,8 +294,14 @@ def diagnose_by_symptoms_only(request):
     Tra cứu chẩn đoán dựa trên triệu chứng chữ
     POST /api/diagnosis/symptoms
     """
-    symptoms = request.data.get('symptoms', '').strip()
-    crop_type = request.data.get('cropType', '').strip()
+    raw_symptoms = request.data.get('symptoms', '')
+    if isinstance(raw_symptoms, list):
+        symptoms = ", ".join(str(s).strip() for s in raw_symptoms if s).strip()
+    else:
+        symptoms = str(raw_symptoms or '').strip()
+
+    raw_crop = request.data.get('cropType') or request.data.get('crop') or ''
+    crop_type = str(raw_crop).strip()
 
     if not symptoms:
         raise ApiError(400, "Vui lòng nhập ít nhất một vài triệu chứng quan sát được trên cây.")
@@ -338,4 +371,67 @@ def get_knowledge_base(request):
     return Response({
         "success": True,
         "data": AGRICULTURAL_KNOWLEDGE_BASE
+    })
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def proxy_image_view(request):
+    """
+    Proxy image fetching to bypass browser CORS / Hotlink protection
+    and resolve webpage URLs to their featured image.
+    Usage: GET /api/diagnosis/proxy-image?url=<encoded_url>
+    """
+    from django.http import HttpResponse
+    raw_url = request.GET.get('url', '').strip()
+    if not raw_url:
+        return Response({"success": False, "message": "Missing 'url' query parameter."}, status=400)
+
+    from common.image_resolver import resolve_and_fetch_image, clean_potential_image_url
+    clean_url = clean_potential_image_url(raw_url)
+    resolved_url, raw_bytes, mime = resolve_and_fetch_image(clean_url)
+    if not raw_bytes or not mime:
+        return Response({
+            "success": False,
+            "message": "Không thể tải hình ảnh từ URL này. Đường dẫn có thể bị chặn hoặc không chứa ảnh hợp lệ."
+        }, status=404)
+
+    response = HttpResponse(raw_bytes, content_type=mime)
+    response["Cache-Control"] = "public, max-age=86400"
+    response["Access-Control-Allow-Origin"] = "*"
+    return response
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
+def resolve_image_url_view(request):
+    """
+    Resolves any image URL or article webpage URL into a direct, accessible image URL & base64 preview.
+    Usage: GET /api/diagnosis/resolve-image-url?url=... or POST { "url": "..." }
+    """
+    raw_url = request.GET.get('url') or (request.data.get('url') if hasattr(request, 'data') else None) or ''
+    raw_url = str(raw_url).strip()
+    if not raw_url:
+        return Response({"success": False, "message": "Thiếu tham số 'url'."}, status=400)
+
+    from urllib.parse import quote
+    from common.image_resolver import resolve_and_fetch_image, clean_potential_image_url
+    clean_url = clean_potential_image_url(raw_url)
+    resolved_url, raw_bytes, mime = resolve_and_fetch_image(clean_url)
+    if not raw_bytes or not mime:
+        return Response({
+            "success": False,
+            "message": "Không tìm thấy hình ảnh hợp lệ tại địa chỉ này. Vui lòng kiểm tra lại URL hoặc chọn tệp ảnh từ máy."
+        }, status=404)
+
+    b64_str = base64.b64encode(raw_bytes).decode('utf-8')
+    data_uri = f"data:{mime};base64,{b64_str}"
+
+    return Response({
+        "success": True,
+        "originalUrl": raw_url,
+        "resolvedUrl": resolved_url,
+        "mimeType": mime,
+        "dataUri": data_uri,
+        "proxyUrl": f"/api/diagnosis/proxy-image?url={quote(clean_url, safe='')}"
     })

@@ -258,7 +258,129 @@ DEFAULT_DISEASE_LABELS = {
             "chemical": "💊 Phun hoạt chất Difenoconazole, Chlorothalonil hoặc Azoxystrobin."
         },
         "greenhouseActions": "💧 Chuyển tưới sát gốc hoặc tưới nhỏ giọt, giữ tán lá khô ráo thông thoáng."
+    },
+    14: {
+        "id": "blossom_end_rot",
+        "name": "Bệnh Thối Đáy Quả Cà Chua (Blossom End Rot - Thiếu Canxi)",
+        "scientificName": "Physiological Disorder (Calcium deficiency)",
+        "crop": "Cà chua / Ớt chuông / Cà tím",
+        "pathogenType": "Rối loạn sinh lý (Thiếu Canxi)",
+        "severity": "warning",
+        "keySymptoms": [
+            "Chóp đáy hoặc hông quả bị úng nước màu nâu, sau đó khô lõm sâu thành mảng da màu đen cứng khô",
+            "Mô quả bị hoại tử trũng lõm, da quả khô sáp, không thối nhũn ướt",
+            "Thường xuất hiện khi quả đang lớn nhanh trong điều kiện khô hạn hoặc thiếu Canxi"
+        ],
+        "treatment": {
+            "organic": "🌱 Phun bổ sung phân bón lá Canxi-Bo định kỳ 5-7 ngày/lần. Duy trì độ ẩm giá thể đều đặn, không để khô hạn kéo dài rồi tưới đẫm đột ngột.",
+            "chemical": "💊 Bón bổ sung Canxi Nitrat (Ca(NO3)2) qua hệ thống tưới nhỏ giọt; giữ cân bằng tỷ lệ K/Ca và Mg/Ca trong dung dịch dinh dưỡng."
+        },
+        "greenhouseActions": "💧 Ổn định chế độ tưới nhỏ giọt, tránh dao động độ ẩm giá thể quá lớn khiến rễ không hút được Canxi vận chuyển lên quả non."
+    },
+    15: {
+        "id": "anthracnose_fruit",
+        "name": "Bệnh Thán Thư Quả / Thối Quả (Anthracnose Fruit Rot)",
+        "scientificName": "Colletotrichum coccodes / Colletotrichum gloeosporioides",
+        "crop": "Cà chua / Ớt chuông / Dưa leo / Cà tím",
+        "pathogenType": "Nấm (Fungal)",
+        "severity": "critical",
+        "keySymptoms": [
+            "Vết đốm trũng tròn hoặc bầu dục úng nước màu nâu đen",
+            "Vết bệnh lõm sâu lan rộng, bên trên có thể xuất hiện các vòng tròn đồng tâm",
+            "Quả bị thối mềm và rụng sớm"
+        ],
+        "treatment": {
+            "organic": "🌱 Thu gom tiêu hủy quả bệnh, phun Nano Đồng hoặc tinh dầu thảo mộc định kỳ.",
+            "chemical": "💊 Phun thuốc đặc trị Azoxystrobin, Difenoconazole hoặc Mancozeb theo liều lượng hướng dẫn."
+        },
+        "greenhouseActions": "🌬️ Giảm độ ẩm nhà kính, khử trùng dụng cụ thu hái và giá thể."
+    },
+    16: {
+        "id": "fruit_borer",
+        "name": "Sâu Đục Quả Cà Chua (Tomato Fruit Borer - Sâu Đục Lỗ Thủng)",
+        "scientificName": "Helicoverpa armigera",
+        "crop": "Cà chua / Ớt / Cà tím / Bắp ngô",
+        "pathogenType": "Côn trùng gây hại (Ấu trùng sâu đục quả)",
+        "severity": "critical",
+        "keySymptoms": [
+            "Quả xuất hiện các lỗ thủng tròn hoặc méo mó đục sâu vào bên trong khoang quả",
+            "Vết cắn thủng vỏ quả, xung quanh miệng lỗ có phân sâu nâu đen đùn ra",
+            "Sâu non cắn rỗng mô quả làm quả bị thối úng, biến dạng và rụng non"
+        ],
+        "treatment": {
+            "organic": "🌱 Thu gom và tiêu hủy ngay các quả bị sâu đục lỗ để diệt sâu non bên trong. Phun chế phẩm sinh học vi khuẩn Bacillus thuringiensis (Bt) hoặc nấm ký sinh Beauveria bassiana (nấm trắng) khi sâu mới nở.",
+            "chemical": "💊 Phun thuốc trừ sâu sinh học thế hệ mới: Spinetoram (Radiant 60SC), Emamectin benzoate (Proclaim 1.9EC) hoặc Chlorantraniliprole (Prevathon 5SC) lúc chiều mát."
+        },
+        "greenhouseActions": "🪤 Treo bẫy Pheromone hoặc bẫy bả chua ngọt bắt bướm trưởng thành. Kiểm tra và vá kín màng lưới ngăn côn trùng quanh nhà kính."
+    },
+    17: {
+        "id": "nut_qua",
+        "name": "Bệnh Nứt Quả Cà Chua (Fruit Cracking)",
+        "scientificName": "Physiological Disorder (Fruit Cracking)",
+        "crop": "Cà chua / Dưa hấu",
+        "pathogenType": "Rối loạn sinh lý (Mất cân bằng nước & nhiệt độ)",
+        "severity": "warning",
+        "keySymptoms": [
+            "Vỏ quả bị nứt toác theo hình phóng xạ từ cuống hoặc nứt vòng tròn quanh vai quả",
+            "Vết nứt làm lộ phần thịt quả bên trong, tạo điều kiện cho nấm mốc xâm nhập"
+        ],
+        "treatment": {
+            "organic": "Duy trì độ ẩm giá thể đều đặn, phủ bạt luống giữ ẩm, tránh để cây quá khô rồi tưới dồn dập lượng nước lớn.",
+            "chemical": "Phun bổ sung phân bón lá giàu Canxi-Bo định kỳ để tăng cường độ đàn hồi cho màng tế bào vỏ quả."
+        },
+        "greenhouseActions": "Điều hòa nhiệt độ và độ ẩm nhà màng, che lưới cắt nắng giảm bức xạ nhiệt buổi trưa gay gắt."
+    },
+    18: {
+        "id": "moc_qua",
+        "name": "Bệnh Mốc Nấm Quả / Mốc Xám (Gray Mold - Botrytis cinerea)",
+        "scientificName": "Botrytis cinerea",
+        "crop": "Cà chua / Dâu tây / Ớt chuông",
+        "pathogenType": "Nấm (Fungal)",
+        "severity": "critical",
+        "keySymptoms": [
+            "Quả bị thối mềm úng nước, trên bề mặt phủ lớp sợi nấm mốc màu xám xơ như lông chuột",
+            "Vết bệnh bắt đầu từ cuống hoặc đài hoa bị héo úa rồi lan nhanh ra toàn bộ quả"
+        ],
+        "treatment": {
+            "organic": "Ngắt bỏ ngay quả bị mốc cho vào túi kín tiêu hủy. Giảm độ ẩm nhà kính xuống dưới 75%.",
+            "chemical": "Phun luân phiên hoạt chất Iprodione (Rovral 50WP), Boscalid (Cantus) hoặc Pyrimethanil."
+        },
+        "greenhouseActions": "Bật quạt thông gió đối lưu, ngưng tưới phun mưa lúc chiều muộn, giữ tán cây luôn khô ráo."
+    },
+    19: {
+        "id": "moc_la",
+        "name": "Bệnh Mốc Lá Cà Chua (Leaf Mold)",
+        "scientificName": "Passalora fulva (Cladosporium fulvum)",
+        "crop": "Cà chua",
+        "pathogenType": "Nấm (Fungal)",
+        "severity": "warning",
+        "keySymptoms": [
+            "Mặt trên lá xuất hiện các đốm màu vàng nhạt hoặc xanh vàng không có ranh giới rõ ràng",
+            "Mặt dưới lá tương ứng phủ lớp mốc nhung mềm mịn màu xanh ôliu chuyển dần sang nâu sô-cô-la"
+        ],
+        "treatment": {
+            "organic": "Tỉa bỏ các lá già phía gốc bị nhiễm mốc. Tăng cường thông gió nhà màng.",
+            "chemical": "Phun thuốc gốc đồng hoặc hoạt chất Difenoconazole, Chlorothalonil khi bệnh chớm xuất hiện."
+        },
+        "greenhouseActions": "Hạ độ ẩm tương đối trong nhà kính xuống dưới 80%."
     }
+}
+
+# Roboflow Dataset Class Name Mapping (from dataset/tomato_fruit, dataset/tomato_leaves, dataset/potato)
+ROBOFLOW_ALIAS_MAP = {
+    "than_thu": 15,          # anthracnose_fruit
+    "thoi_day_qua": 14,      # blossom_end_rot
+    "nut_qua": 17,           # nut_qua
+    "dom_vong": 1,           # early_blight
+    "sau_duc_qua": 16,       # fruit_borer
+    "khoe_manh": 7,          # healthy
+    "moc_suong": 0,          # late_blight
+    "moc_qua": 18,           # moc_qua (gray mold)
+    "dom_la": 9,             # leaf_spot (septoria)
+    "moc_la": 19,            # moc_la (leaf mold)
+    "xoan_vang_la": 10,      # yellow_leaf_curl
+    "dom_la_alternaria": 1,  # early_blight
+    "dom_la_cercospora": 9   # leaf_spot
 }
 
 
@@ -283,7 +405,11 @@ def get_disease_metadata(class_id_or_name):
     keys = sorted(ALL_DATASET_CLASSES.keys()) if ALL_DATASET_CLASSES else []
 
     if isinstance(class_id_or_name, int):
-        # 1. First check if class_id_or_name indexes into 48-class dataset (0 to 47)
+        # 1. First check default labels (0 to 15) to preserve exact YOLO and detector mapping
+        if class_id_or_name in DEFAULT_DISEASE_LABELS:
+            return DEFAULT_DISEASE_LABELS[class_id_or_name]
+
+        # 2. Check if class_id_or_name indexes into 48-class dataset
         if 0 <= class_id_or_name < len(keys):
             item = ALL_DATASET_CLASSES[keys[class_id_or_name]]
             return {
@@ -301,14 +427,20 @@ def get_disease_metadata(class_id_or_name):
                 },
                 "greenhouseActions": item.get("prevention") or "Giữ vườn thông thoáng, kiểm soát ẩm độ và điều tiết tưới hợp lý."
             }
-        
-        # 2. Check legacy default labels if index exceeds dataset size
-        if class_id_or_name in DEFAULT_DISEASE_LABELS:
-            return DEFAULT_DISEASE_LABELS[class_id_or_name]
 
     query = str(class_id_or_name).lower().strip()
 
+    # Search in Roboflow aliases
+    if query in ROBOFLOW_ALIAS_MAP:
+        mapped_target = ROBOFLOW_ALIAS_MAP[query]
+        if isinstance(mapped_target, int) and mapped_target in DEFAULT_DISEASE_LABELS:
+            return DEFAULT_DISEASE_LABELS[mapped_target]
+        query = str(mapped_target).lower().strip()
+
     # Search in default labels
+    if any(kw in query for kw in ["fruit_borer", "borer", "đục quả", "đục trái", "sâu đục", "thủng quả"]):
+        return DEFAULT_DISEASE_LABELS[16]
+
     for item in DEFAULT_DISEASE_LABELS.values():
         if query == item["id"].lower() or query in item["name"].lower():
             return item

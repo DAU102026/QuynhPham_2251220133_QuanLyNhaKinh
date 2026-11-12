@@ -63,27 +63,46 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
         "identification_confidence": hp_conf
     }
 
-    # 2. Health status (Chỉ trả về 'Khỏe mạnh' khi cả quả và lá đều hoàn hảo)
+    # 2. Health status (Chỉ trả về 'Khỏe mạnh' khi cả quả và lá đều hoàn hảo, 'Chưa xác định' khi không đủ tin cậy)
     raw_status = data.get("health_status")
     detected = bool(data.get("detected", False))
-    if raw_status:
-        health_status = "Khỏe mạnh" if ("khỏe" in raw_status.lower() and not detected) else "Bất thường / Có triệu chứng hại"
+    diag_status = data.get("diagnosis_status", "confirmed")
+    raw_dets = data.get("detections")
+    if raw_dets is None:
+        raw_dets = data.get("bounding_boxes", [])
+
+    if diag_status == "uncertain":
+        health_status = "Chưa xác định rõ (Cần ảnh rõ nét hơn)"
+    elif raw_status and "khỏe" in str(raw_status).lower() and not detected:
+        health_status = "Khỏe mạnh"
+    elif data.get("is_healthy", False) and not detected:
+        health_status = "Khỏe mạnh"
+    elif not detected and not raw_dets:
+        health_status = "Khỏe mạnh" if diag_status == "confirmed" else "Chưa xác định rõ (Cần ảnh rõ nét hơn)"
     else:
-        health_status = "Khỏe mạnh" if not detected else "Bất thường / Có triệu chứng hại"
+        health_status = "Bất thường / Có triệu chứng hại"
 
     # 3. Diagnosis
     raw_diag = data.get("diagnosis", {})
     raw_primary = raw_diag.get("primary_issue") if isinstance(raw_diag, dict) else None
     if detected and raw_primary and "khỏe" in str(raw_primary).lower():
         raw_primary = None
-    primary_issue = (
-        raw_primary
-        or data.get("disease_name")
-        or ("Cây trồng phát triển khỏe mạnh" if health_status == "Khỏe mạnh" else "Tổn thương bất thường trên nông sản")
-    )
+
+    if health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
+        primary_issue = data.get("disease_name") or "Chưa xác định rõ sâu bệnh (Cần ảnh rõ nét hơn)"
+    elif health_status == "Khỏe mạnh":
+        primary_issue = "Cây trồng phát triển khỏe mạnh"
+    else:
+        primary_issue = (
+            data.get("disease_name")
+            or raw_primary
+            or "Tổn thương bất thường trên nông sản"
+        )
     
     raw_category = raw_diag.get("category") or data.get("pathogen_type") or ""
-    if health_status == "Khỏe mạnh":
+    if health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
+        category = "Chưa xác định - Cần theo dõi thêm"
+    elif health_status == "Khỏe mạnh":
         category = "Sinh trưởng bình thường"
     elif raw_category in ["Côn trùng gây hại", "Sinh lý / Dinh dưỡng", "Virus", "Nấm/Vi khuẩn"]:
         category = raw_category
@@ -113,7 +132,12 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
 
     possible_causes = raw_diag.get("possible_causes", [])
     if not possible_causes:
-        if health_status == "Khỏe mạnh":
+        if health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
+            possible_causes = [
+                "Hình ảnh chưa đủ sắc nét hoặc góc chụp chưa bao quát rõ tổn thương bệnh học",
+                "Cần vệ sinh bề mặt lá/quả và chụp lại dưới ánh sáng ban ngày rõ nét"
+            ]
+        elif health_status == "Khỏe mạnh":
             possible_causes = ["Không ghi nhận mầm bệnh, côn trùng chích hút hay rối loạn dinh dưỡng nguy hiểm"]
         elif category == "Côn trùng gây hại":
             possible_causes = [
@@ -216,8 +240,11 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
     data["diagnosis_name"] = diagnosis["primary_issue"]
     data["pathogen_type"] = diagnosis["category"]
     data["confidence"] = diagnosis["confidence_score"] / 100.0
+    data["confidence_score"] = diagnosis["confidence_score"]
+    data["primary_issue"] = diagnosis["primary_issue"]
     data["is_healthy"] = (health_status == "Khỏe mạnh")
-    data["detected"] = (health_status != "Khỏe mạnh")
+    data["detected"] = (health_status == "Bất thường / Có triệu chứng hại")
+    data["diagnosis_status"] = "uncertain" if "Chưa xác định" in health_status else ("confirmed" if data["is_healthy"] or data["detected"] else "uncertain")
     data["symptoms_observed"] = detailed_obs
 
     return data
@@ -549,6 +576,27 @@ def _init_agricultural_knowledge_base():
             "summaryMessage": "Tỉa bỏ quả bệnh và phun Nano Đồng định kỳ sẽ bảo vệ an toàn cho các đợt trái non tiếp theo! 🍊🌿"
         },
         {
+            "key": "qua/tomato/fruit_borer",
+            "name": "Sâu Đục Quả Cà Chua (Tomato Fruit Borer - Sâu Đục Lỗ Thủng)",
+            "scientificName": "Helicoverpa armigera",
+            "crop": "Cà chua",
+            "pathogenType": "Côn trùng gây hại",
+            "keySymptoms": [
+                "quả bị sâu đục lỗ tròn hoặc bầu dục sâu vào trong thịt quả",
+                "thủng quả rỗng ruột xung quanh có phân sâu nâu đen đùn ra",
+                "quả bị đục lỗ biến dạng, thối nhũn và rụng sớm"
+            ],
+            "severity": "critical",
+            "growthStatus": "poor",
+            "pestStatus": "high",
+            "treatment": {
+                "organic": "🌱 Thu gom các quả bị đục thủng đem tiêu hủy xa vườn. Phun vi sinh Bacillus thuringiensis (Bt) hoặc nấm ký sinh Beauveria bassiana.",
+                "chemical": "💊 Phun luân phiên Spinetoram (Radiant 60SC), Emamectin benzoate (Proclaim 1.9EC) hoặc Chlorantraniliprole (Prevathon 5SC)."
+            },
+            "greenhouseActions": "🪤 Treo bẫy bả chua ngọt hoặc bẫy Pheromone dẫn dụ bướm đêm; gia cố màng lưới chắn côn trùng quanh nhà kính.",
+            "summaryMessage": "Cần cắt tỉa tiêu hủy ngay các quả bị sâu đục lỗ và phun vi sinh Bt để diệt lứa sâu non mới nở! 🍅🐛"
+        },
+        {
             "key": "root/root_rot",
             "name": "Bệnh Thối Rễ / Lở Cổ Rễ (Root Rot / Damping-Off)",
             "scientificName": "Pythium spp. / Phytophthora spp. / Fusarium oxysporum / Rhizoctonia solani",
@@ -802,7 +850,48 @@ def _merge_yolo_into_fallback(fallback_res: dict, yolo_result: dict, symptoms: s
     boxes = yolo_result.get("bounding_boxes", [])
     raw_dets = yolo_result.get("detections") or boxes
 
-    if tier1_top1 and tier1_top1.get("confidence", 0) > 0.40 and "healthy" not in tier1_top1.get("key", ""):
+    # 1. ƯU TIÊN CAO NHẤT: Kết quả phát hiện & khoanh vùng tổn thương bệnh lý (YOLO / Multi-Lesion Vision Engine)
+    if yolo_result.get("detected") or boxes or raw_dets:
+        fallback_res["detected"] = True
+        fallback_res["is_healthy"] = False
+        fallback_res["health_status"] = "Bất thường / Có triệu chứng hại"
+        yolo_dname = yolo_result.get("disease_name")
+        t1_non_healthy = tier1_top1["name"] if (tier1_top1 and "healthy" not in tier1_top1.get("key", "")) else None
+        chosen_name = yolo_dname or t1_non_healthy or fallback_res.get("disease_name") or "Tổn thương cây trồng"
+        if "Khỏe Mạnh" in chosen_name or chosen_name.startswith("Chưa Đủ Dữ Liệu"):
+            chosen_name = t1_non_healthy or "Phát hiện bất thường / Tổn thương trên cây"
+        fallback_res["disease_name"] = chosen_name
+        fallback_res["scientific_name"] = yolo_result.get("scientific_name") or (tier1_top1.get("scientific_name") if tier1_top1 else "N/A")
+        fallback_res["pathogen_type"] = yolo_result.get("pathogen_type") or (tier1_top1.get("pathogen_type") if tier1_top1 else "Nấm/Vi khuẩn")
+        yolo_conf = float(yolo_result.get("confidence") or (tier1_top1.get("confidence", 0.72) if tier1_top1 else 0.72))
+        fallback_res["confidence"] = round(yolo_conf, 2)
+        fallback_res["severity"] = yolo_result.get("severity") or "warning"
+        fallback_res["growth_status"] = "poor" if fallback_res["severity"] == "critical" else "average"
+        fallback_res["pest_status"] = "high" if fallback_res["severity"] == "critical" else "medium"
+        fallback_res["diagnosis_status"] = "confirmed" if yolo_conf > 0.60 else "suspected"
+        if yolo_result.get("treatment"):
+            fallback_res["treatment"] = yolo_result["treatment"]
+        if yolo_result.get("greenhouse_actions"):
+            fallback_res["greenhouse_actions"] = yolo_result["greenhouse_actions"]
+        fallback_res.pop("diagnosis", None)
+        fallback_res["detailed_observations"] = [
+            f"Phát hiện {len(raw_dets)} vùng tổn thương bất thường trên {organ.lower()} ({chosen_name}).",
+            yolo_result.get("visual_symptoms", "Quan sát thấy vết đổi màu / tổn thương mô trên bề mặt mẫu.")
+        ]
+        fallback_res["symptoms_observed"] = fallback_res["detailed_observations"]
+        fallback_res["summary_message"] = f"Cảnh báo: Phát hiện dấu hiệu {chosen_name}. Cần kiểm tra và xử lý kịp thời!"
+
+        diffs = []
+        for cand in tier1_top3:
+            if cand.get("name") and cand["name"] != chosen_name:
+                diffs.append({
+                    "disease": cand["name"],
+                    "reason": f"Xác suất tham chiếu {cand['confidence']*100:.1f}%, cần theo dõi tiến triển thêm."
+                })
+        fallback_res["differential_diagnoses"] = diffs
+
+    # 2. ƯU TIÊN 2: Khi không phát hiện Bounding Box tổn thương, tham chiếu mô hình phân loại Tầng 1
+    elif tier1_top1 and tier1_top1.get("confidence", 0) > 0.40 and "healthy" not in tier1_top1.get("key", ""):
         fallback_res["detected"] = True
         fallback_res["is_healthy"] = False
         fallback_res["health_status"] = "Bất thường / Có triệu chứng hại"
@@ -833,35 +922,6 @@ def _merge_yolo_into_fallback(fallback_res: dict, yolo_result: dict, symptoms: s
                 "reason": f"Xác suất mô hình {cand['confidence']*100:.1f}%, cần theo dõi tiến triển thêm."
             })
         fallback_res["differential_diagnoses"] = diffs
-    elif yolo_result.get("detected") or boxes or raw_dets:
-        fallback_res["detected"] = True
-        fallback_res["is_healthy"] = False
-        fallback_res["health_status"] = "Bất thường / Có triệu chứng hại"
-        yolo_dname = yolo_result.get("disease_name")
-        t1_non_healthy = tier1_top1["name"] if (tier1_top1 and "healthy" not in tier1_top1.get("key", "")) else None
-        chosen_name = yolo_dname or t1_non_healthy or fallback_res.get("disease_name") or "Tổn thương cây trồng"
-        if "Khỏe Mạnh" in chosen_name or chosen_name.startswith("Chưa Đủ Dữ Liệu"):
-            chosen_name = t1_non_healthy or "Phát hiện bất thường / Tổn thương trên cây"
-        fallback_res["disease_name"] = chosen_name
-        fallback_res["scientific_name"] = yolo_result.get("scientific_name") or (tier1_top1.get("scientific_name") if tier1_top1 else "N/A")
-        fallback_res["pathogen_type"] = yolo_result.get("pathogen_type") or (tier1_top1.get("pathogen_type") if tier1_top1 else "Nấm/Vi khuẩn")
-        yolo_conf = float(yolo_result.get("confidence") or (tier1_top1.get("confidence", 0.72) if tier1_top1 else 0.72))
-        fallback_res["confidence"] = round(yolo_conf, 2)
-        fallback_res["severity"] = yolo_result.get("severity") or "warning"
-        fallback_res["growth_status"] = "poor" if fallback_res["severity"] == "critical" else "average"
-        fallback_res["pest_status"] = "high" if fallback_res["severity"] == "critical" else "medium"
-        fallback_res["diagnosis_status"] = "confirmed" if yolo_conf > 0.60 else "suspected"
-        if yolo_result.get("treatment"):
-            fallback_res["treatment"] = yolo_result["treatment"]
-        if yolo_result.get("greenhouse_actions"):
-            fallback_res["greenhouse_actions"] = yolo_result["greenhouse_actions"]
-        fallback_res.pop("diagnosis", None)
-        fallback_res["detailed_observations"] = [
-            f"Phát hiện {len(raw_dets)} vùng tổn thương bất thường trên {organ.lower()} ({chosen_name}).",
-            yolo_result.get("visual_symptoms", "Quan sát thấy vết đổi màu / tổn thương mô trên bề mặt mẫu.")
-        ]
-        fallback_res["symptoms_observed"] = fallback_res["detailed_observations"]
-        fallback_res["summary_message"] = f"Cảnh báo: Phát hiện dấu hiệu {chosen_name}. Cần kiểm tra và xử lý kịp thời!"
 
     normalized_dets = normalize_and_constrain_detections(
         raw_dets,
@@ -886,16 +946,38 @@ def _build_local_only_result(
     symptoms: str = "",
     crop_type: str = "",
     gemini_status: str = "unavailable",
-    has_image: bool = True
+    has_image: bool = True,
+    error_msg: str = ""
 ) -> dict:
     """
-    Bảo toàn toàn bộ kết quả suy luận cục bộ (YOLO/Classifier/CV) khi Gemini không khả dụng hoặc timeout 5s.
-    Tách biệt rõ inference_status, gemini_status và recommendations.
+    Bảo toàn toàn bộ kết quả chẩn đoán và bounding box thực tế từ mô hình thị giác cục bộ (YOLOv8 / Multi-Lesion CV)
+    khi Gemini không khả dụng hoặc ngoại tuyến.
     """
     fallback_res = fallback_diagnose(symptoms, crop_type)
     merged = _merge_yolo_into_fallback(fallback_res, yolo_result, symptoms, crop_type)
+
+    # Bảo toàn toàn bộ các bounding boxes thực tế đã được phát hiện bởi YOLOv8 / Multi-Lesion Vision Localization
+    # Chỉ loại bỏ các hộp rỗng hoặc tọa độ thu nhỏ lỗi [0, 0, 0, 0] nếu có
+    existing_dets = merged.get("detections") or (yolo_result.get("detections") if yolo_result else [])
+    valid_dets = [
+        d for d in existing_dets
+        if d.get("box_2d") and len(d["box_2d"]) == 4 and (d["box_2d"][2] > d["box_2d"][0]) and (d["box_2d"][3] > d["box_2d"][1])
+        and not (d["box_2d"][0] == 0 and d["box_2d"][1] == 0 and d["box_2d"][2] <= 10 and d["box_2d"][3] <= 10)
+    ]
+    merged["detections"] = valid_dets
+    merged["bounding_boxes"] = [d["box_2d"] for d in valid_dets]
+    merged["detections_count"] = len(valid_dets)
+    merged["annotated_image"] = yolo_result.get("annotated_image_base64") if (yolo_result and valid_dets) else None
+    if valid_dets:
+        merged["detected"] = True
+        merged["is_healthy"] = False
+
     merged["inference_status"] = "success" if yolo_result else ("failed" if has_image else "skipped")
     merged["gemini_status"] = gemini_status
+    merged["model_version"] = "Hybrid-v2.5 (Gemini Grounding + YOLOv8/MobileNetV3)" if gemini_status == "success" else "Hybrid-v2.5 (Multi-Lesion-Offline)"
+    if error_msg:
+        merged["gemini_error"] = error_msg
+
     merged["recommendations"] = (
         merged.get("recommended_actions")
         or [v for v in (merged.get("treatment") or {}).values() if v]
@@ -939,9 +1021,42 @@ def diagnose_plant_disease(image_url: str = None, symptoms: str = "", crop_type:
 
     try:
         import google.generativeai as genai
-        genai.configure(api_key=api_key)
+        import pydantic
 
-        model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+        class DetectionItem(pydantic.BaseModel):
+            box_2d: list[int]
+            bo_phan: str
+            chan_doan: str
+            do_tin_cay: float
+
+        class HostPlant(pydantic.BaseModel):
+            name: str
+            part_analyzed: str
+            identification_confidence: int
+
+        class DiagnosisDetail(pydantic.BaseModel):
+            primary_issue: str
+            category: str
+            possible_causes: list[str]
+            confidence_score: int
+
+        class TreatmentPlan(pydantic.BaseModel):
+            organic: str
+            chemical: str
+
+        class PathologyResponse(pydantic.BaseModel):
+            detections: list[DetectionItem]
+            diagnosis: DiagnosisDetail
+            host_plant: HostPlant
+            health_status: str
+            treatment: TreatmentPlan
+            greenhouse_actions: str
+            summary_message: str
+
+        genai.configure(api_key=api_key, transport="rest")
+
+        model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        model = genai.GenerativeModel(model_name)
 
         # Tải ảnh về bytes (hỗ trợ URL HTTP/HTTPS, chuỗi base64 data URI, file cục bộ và fallback từ img_bgr)
         image_bytes = None
@@ -951,12 +1066,15 @@ def diagnose_plant_disease(image_url: str = None, symptoms: str = "", crop_type:
             resp.raise_for_status()
             image_bytes = resp.content
             mime_type = resp.headers.get("Content-Type", "image/jpeg")
-        elif isinstance(image_url, str) and image_url.startswith("data:image"):
-            header, b64_data = image_url.split(",", 1)
-            mime_match = re.search(r"data:(image/[^;]+);", header)
+        elif isinstance(image_url, str) and ("base64," in image_url or image_url.startswith("data:image")):
+            # Làm sạch triệt để các tiền tố trùng lặp (double data:image/...;base64,)
+            clean_str = image_url
+            while "base64," in clean_str:
+                _, clean_str = clean_str.split("base64,", 1)
+            mime_match = re.search(r"data:(image/[^;]+);", image_url)
             if mime_match:
                 mime_type = mime_match.group(1)
-            image_bytes = base64.b64decode(b64_data)
+            image_bytes = base64.b64decode(clean_str.strip())
         elif isinstance(image_url, str) and os.path.exists(image_url):
             with open(image_url, "rb") as f:
                 image_bytes = f.read()
@@ -978,6 +1096,23 @@ def diagnose_plant_disease(image_url: str = None, symptoms: str = "", crop_type:
         if not image_bytes:
             raise ValueError("Không thể đọc dữ liệu ảnh hợp lệ từ image_url.")
 
+        # Tối ưu kích thước ảnh (max 768px) để ngăn chặn Timeout khi gửi đa phương tiện
+        try:
+            import cv2
+            nparr = np.frombuffer(image_bytes, np.uint8)
+            img_decoded = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            if img_decoded is not None:
+                dh, dw = img_decoded.shape[:2]
+                if max(dh, dw) > 768:
+                    scale = 768.0 / max(dh, dw)
+                    img_decoded = cv2.resize(img_decoded, (int(dw * scale), int(dh * scale)))
+                ok, buf = cv2.imencode(".jpg", img_decoded, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                if ok:
+                    image_bytes = buf.tobytes()
+                    mime_type = "image/jpeg"
+        except Exception as e_opt:
+            logger.debug(f"Image resize skipped: {e_opt}")
+
         # 2. Xây dựng gợi ý khách quan từ Tầng 1 (Local Model)
         t1_hints = ""
         predicted_organ = "Lá"
@@ -995,136 +1130,67 @@ def diagnose_plant_disease(image_url: str = None, symptoms: str = "", crop_type:
 """
 
         # 3. Chuẩn bị prompt cho Chuyên gia Bệnh học Cây trồng (Plant Pathologist) & Kỹ sư Thị giác Máy tính
-        prompt = f"""Bạn là một chuyên gia bệnh học cây trồng (Plant Pathologist) kiêm hệ thống thị giác máy tính chẩn đoán nông sản.
+        prompt = f"""Bạn là một chuyên gia Bệnh học Cây trồng (Plant Pathologist) kiêm hệ thống thị giác máy tính chẩn đoán nông sản.
 
 NHIỆM VỤ:
-Kiểm tra toàn diện hình ảnh nông sản (bao gồm cả thân, cành, lá và quả đi kèm trong khung hình) để phát hiện không chỉ bệnh nấm/khuẩn mà cả các tổn thương cơ học, côn trùng chích hút, thiếu hụt dinh dưỡng và rối loạn sinh lý.
+Kiểm tra toàn diện hình ảnh để phát hiện, chẩn đoán lâm sàng và khoanh vùng TẤT CẢ các vùng lá, quả, thân hoặc cành bị sâu bệnh gây hại.
 
 THÔNG TIN ĐẦU VÀO:
-- Loại cây dự kiến người dùng chọn: {crop_type or 'Chưa xác định (Hãy nhận diện từ ảnh)'}
-LƯU Ý ĐẶC BIỆT: Nếu loại cây người dùng chọn mâu thuẫn rõ ràng với hình ảnh thực tế (ví dụ: người dùng chọn Trái cam nhưng ảnh chụp quả dưa leo hoặc quả sầu riêng hoặc mướp), BẮT BUỘC ưu tiên nhận diện khách quan từ hình ảnh thực tế, không bị ép theo lựa chọn của người dùng!
-- Triệu chứng ghi nhận hiện trường: {symptoms or 'Quan sát trực tiếp trên ảnh'}
+- Loại cây dự kiến: {crop_type or 'Nhận diện khách quan từ ảnh'}
+- Triệu chứng hiện trường: {symptoms or 'Quan sát trực tiếp trên ảnh'}
 {t1_hints}
 
---- NGUYÊN TẮC QUAN SÁT & ĐÁNH GIÁ (BẮT BUỘC) ---
-
-1. Tiêu chí đánh giá hình thái quả (Morphology & Texture):
-   - KHÔNG KẾT LUẬN "Khỏe mạnh" nếu quả có một trong các dấu hiệu: teo tóp, còi cọc, thân khẳng khiu, vẹo vọ, hóa bần/hóa gỗ, vỏ sần sùi bất thường, xỉn màu, ngừng phát triển (chai sần do bọ trĩ, nhện đỏ chích hút, ruồi đục hoặc thiếu Bo/Canxi).
-   - So sánh tỷ lệ phát triển tiêu chuẩn của quả non: Một quả non khỏe mạnh phải căng mọng, lớp vỏ sáng, lông tơ mịn đồng đều. Quả khẳng khiu, da chai xơ ráp, đầu quả teo nhọn hoặc quăn queo là dấu hiệu tổn thương sinh lý hoặc bọ trĩ/côn trùng phá hoại sớm.
-   - NGUYÊN TẮC PHÂN BIỆT ĐẶC ĐIỂM TỰ NHIÊN VỚI VẾT BỆNH:
-     * Gai nhọn của quả sầu riêng, gai mít, mắt quả dứa, nốt sần tự nhiên của dưa leo, gân lá, lông tơ lá, bóng đổ giữa các khe gai: ĐÂY LÀ ĐẶC ĐIỂM GIẢI PHẪU TỰ NHIÊN, TUYỆT ĐỐI KHÔNG COI GAI SẦU RIÊNG HOẶC BÓNG ĐỔ LÀ VẾT BỆNH!
-     * Tuyệt đối KHÔNG gán các bệnh đặc thù của lá (thủng lá, phấn trắng, cháy bìa lá, đốm lá) lên củ, quả, thân hoặc rễ.
-
-2. Đánh giá ngữ cảnh tán lá/thân đi kèm (Foliage & Canopy Context):
-   - BẮT BUỘC quan sát các cành, lá xuất hiện cùng trong khung hình:
-     * Có vết thủng lỗ chỗ, rách mép lớn do sâu cắn phá/côn trùng gặm nhấm không?
-     * Có dấu hiệu cháy mép, úa vàng, xoăn ngọn hay biến màu (mô tả rõ vị trí)?
-     * Có mạng nhện li ti, đốm chích hút của bọ trĩ hay ruồi vàng không?
-
-3. Phân loại tác nhân toàn diện (Comprehensive Agent Classification):
-   - Nếu không thấy đốm nấm/khuẩn điển hình nhưng quả và lá có dấu hiệu biến dạng, thủng rách hoặc còi cọc, PHẢI phân loại chính xác nguyên nhân theo 4 nhóm:
-     + "Côn trùng gây hại" (Bọ trĩ, bọ xít, ruồi đục quả, sâu ăn lá, nhện đỏ...)
-     + "Sinh lý / Dinh dưỡng" (Thiếu hụt Canxi, Bo, rối loạn tưới tiêu, thụ phấn không hoàn chỉnh làm méo mó...)
-     + "Virus" (Khảm lá, chùn đọt, xoăn ngọn...)
-     + "Nấm/Vi khuẩn" (Thán thư, mốc sương, phấn trắng, sương mai, đốm lá...)
-   - Tuyệt đối chỉ kết luận "Khỏe mạnh" khi cả quả, thân và lá đều hoàn hảo, không có bất kỳ triệu chứng gây hại nào.
-
-4. Nguyên tắc phân biệt lâm sàng các cặp bệnh dễ nhầm lẫn (BẮT BUỘC):
-   - ĐỐM TRẮNG / RỈ TRẮNG vs THỐI NHŨN VI KHUẨN:
-     * Đốm trắng / Rỉ trắng / Mụn sần trắng: Xuất hiện các mụn sần gồ ghề hoặc cụm nốt sần màu trắng đục, trắng kem, vàng nhạt (bệnh rỉ trắng Albugo candida / Albugo ipomoeae-aquaticae, phấn trắng, đốm trắng). Mô lá xung quanh vẫn giữ nguyên cấu trúc, khô ráo, KHÔNG bị phân hủy thối ướt hay chảy dịch nhớt.
-     * Thối nhũn vi khuẩn (Bacterial Soft Rot): CHỈ kết luận khi mô cây bị úng nước rõ rệt (water-soaked), mềm nhũn, mủn nát, mất hoàn toàn cấu trúc tế bào, màu nâu sẫm hoặc thâm đen, rỉ dịch nhờn kèm mùi thối. TUYỆT ĐỐI KHÔNG gán nhãn "Thối nhũn" cho các mụn sần trắng đục hoặc đốm trắng khô ráo!
-     * Giọt nước / Sương đọng: Trong suốt, tụ tròn hoặc phản quang chói sáng, bề mặt mô bên dưới hoàn toàn bình thường. TUYỆT ĐỐI KHÔNG coi giọt nước là nốt sần hay ổ bệnh!
-   - ĐỐM NÂU HOÀN TOÀN: Early Blight (Cháy lá sớm đốm vòng đồng tâm, quầng vàng) vs Late Blight (Mốc sương úng nước có tơ nấm trắng mặt dưới lá).
-   - Bacterial Spot (Đốm góc cạnh sũng nước quầng vàng) vs Septoria Leaf Spot (Đốm nhỏ tâm xám trắng rìa nâu chấm đen).
-   - Phấn trắng (bột phủ mặt trên phiến lá) vs Sương mai (vệt vàng mặt trên, mốc xám mặt dưới lá).
-   - Mức độ bằng chứng: Phân biệt rõ triệu chứng nhìn thấy được với tác nhân suy đoán. Nếu chưa đủ bằng chứng chắc chắn, hãy chẩn đoán ở mức nghi ngờ ("diagnosis_status": "suspected") hoặc trả về tên triệu chứng khách quan kèm độ tin cậy vừa phải, không gán độ tin cậy cao vô lý.
-
-5. Rà soát toàn bộ tán lá và khoanh vùng chính xác (Full Canopy Scanning & Multi-Lesion Bounding Boxes):
-   - BẮT BUỘC rà soát toàn bộ cây và tán lá từ trên xuống dưới (tất cả các tầng lá: lá phía trên, lá ở giữa, lá phía dưới, và các lá ở hai bên mép khung hình).
-   - Với mỗi lá có ổ bệnh hoặc từng cụm tổn thương rõ rệt, PHẢI tạo một Bounding Box riêng biệt tương ứng.
-   - KHÔNG ĐƯỢC chỉ tạo 1 khung duy nhất bao trùm cả ảnh, và KHÔNG ĐƯỢC chỉ khoanh 1-2 lá rồi bỏ sót các lá bệnh khác xung quanh!
-   - Các nốt sần nhỏ nằm sát nhau trên cùng một lá thì khoanh 1 khung bao quanh cụm tổn thương của chiếc lá đó.
-   - TUYỆT ĐỐI KHÔNG khoanh vùng lên gai sầu riêng, gân lá khỏe mạnh, bóng đổ hay giọt nước bình thường!
-   - Nếu cây/lá hoàn toàn khỏe mạnh: mảng "detections" và "bounding_boxes" PHẢI là rỗng: [].
-   - Tọa độ Bounding box: box_2d = [ymin, xmin, ymax, xmax] chuẩn hóa trên thang đo 0 - 1000 theo TỌA ĐỘ VẬT LÝ THẬT của tổn thương (0 <= ymin < ymax <= 1000, 0 <= xmin < xmax <= 1000).
-   - KHÔNG tự ý ép ymin >= 35 hoặc ymax <= 950 lên tọa độ box vật lý làm lệch vị trí thật của ổ bệnh.
-   - Dynamic Label Placement: Xử lý vị trí hiển thị nhãn độc lập:
-     + label_position: "inside_top_left" (nếu ymin < 40 để nhãn nằm gọn bên trong mép trên, không tràn khung hình).
-     + label_position: "outside_top_left" (nếu ymin >= 40 để nhãn nằm phía trên hộp).
-   - label_text: chuỗi ngắn gọn "<Tên ngắn gọn của tổn thương> <Độ tin cậy>%" (VD: "Rỉ trắng 88%", "Đốm trắng 85%", "Thối nhũn 90%", "Bọ trĩ 88%").
-   - area_type: chỉ định rõ loại vùng ("Ổ bệnh đốm trắng trên lá" | "Vết bệnh trên lá" | "Vết bệnh trên quả" | "Lỗ thủng trên lá" | "Đốm vi khuẩn" | "Quả teo tóp/dị dạng").
-
-Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn bản giải thích nào ngoài JSON):
-{{
-  "host_plant": {{
-    "name": "Tên cây trồng nhận diện được (VD: 'Mướp hương / Luffa aegyptiaca', 'Cây cà chua')",
-    "part_analyzed": "Quả | Lá | Thân | Quả non và lá đi kèm",
-    "identification_confidence": 95
-  }},
-  "health_status": "Khỏe mạnh | Bất thường / Có triệu chứng hại",
-  "diagnosis": {{
-    "primary_issue": "CHỈ ghi 1 tên bệnh hoặc tổn thương chính xác nhất (VD: 'Bệnh khảm lá do virus (Mosaic Virus)'). TUYỆT ĐỐI KHÔNG ghép thêm '/ Rối loạn sinh lý' hay gộp nhiều bệnh bằng dấu '/'; các khả năng phân biệt khác ghi vào differential_diagnoses",
-    "category": "Nấm/Vi khuẩn | Côn trùng gây hại | Sinh lý / Dinh dưỡng | Virus",
-    "possible_causes": [
-      "Tác nhân 1",
-      "Tác nhân 2"
-    ],
-    "confidence_score": 88
-  }},
-  "detailed_observations": [
-    "Mô tả khách quan dấu hiệu nhìn thấy trên ảnh"
-  ],
-  "detections": [
-    {{
-      "box_2d": [ymin, xmin, ymax, xmax],
-      "label_text": "Tên ngắn gọn của tổn thương 88%",
-      "label_position": "inside_top_left",
-      "area_type": "Vết bệnh trên quả | Lỗ thủng trên lá | Đốm vi khuẩn",
-      "disease_name": "Tên đầy đủ của bệnh hoặc tổn thương",
-      "confidence": 88
-    }}
-  ],
-  "recommended_actions": [
-    "Biện pháp xử lý khuyến nghị"
-  ],
-  "image_quality": "good / fair / poor / unusable",
-  "scientific_name": "Tên khoa học (hoặc N/A)",
-  "confidence": 0.88,
-  "diagnosis_status": "confirmed / suspected / uncertain",
-  "severity": "normal / warning / critical",
-  "growth_status": "excellent / good / average / poor",
-  "pest_status": "none / low / medium / high",
-  "differential_diagnoses": [
-    {{"disease": "Tên chẩn đoán phân biệt 1", "reason": "Lý do phân biệt"}}
-  ],
-  "bounding_boxes": [
-    [ymin, xmin, ymax, xmax]
-  ],
-  "treatment": {{
-    "organic": "Biện pháp sinh học / hữu cơ VietGAP",
-    "chemical": "Biện pháp hóa học an toàn"
-  }},
-  "greenhouse_actions": "Điều chỉnh vi khí hậu nhà kính",
-  "summary_message": "Lời khuyên kỹ thuật ngắn gọn, súc tích"
-}}"""
+QUY TẮC NHẬN DIỆN & BOUNDING BOX (box_2d):
+1. BẮT BUỘC phát hiện ĐẦY ĐỦ TỪNG quả hoặc lá bị bệnh/sâu hại riêng biệt trong ảnh (không bỏ sót bất kỳ tổn thương nào):
+   - Lá có đốm trắng / mảng mốc phấn trắng: khoanh box_2d ôm vùng bệnh, chan_doan: "Bệnh phấn trắng (Powdery Mildew)", bo_phan: "Lá", label_en: "powdery_mildew_leaf"
+   - Lá có nốt sần trắng / đốm trắng rỉ: khoanh box_2d, chan_doan: "Bệnh rỉ trắng / Đốm trắng", bo_phan: "Lá", label_en: "white_rust_leaf"
+   - Lá có đốm tròn đồng tâm / đốm nâu / đốm mắt cua / cháy lá: khoanh box_2d, chan_doan: "Bệnh đốm vòng / Đốm lá", bo_phan: "Lá", label_en: "leaf_spot"
+   - Lá bị rách thủng / sâu gặm / bọ cắn / úa vàng: khoanh box_2d, chan_doan: "Sâu ăn lá / Vàng lá", bo_phan: "Lá", label_en: "chewing_pest_leaf"
+   - Quả có lỗ sâu đục/khoét: khoanh box_2d ôm vùng lỗ sâu đục, chan_doan: "Sâu đục quả", bo_phan: "Quả", label_en: "fruitworm_damage"
+   - Quả thối nhũn ngậm nước / thối mốc sương nâu sẫm: khoanh box_2d ôm trọn quả bị thối, chan_doan: "Thối nhũn quả / Sương mai", bo_phan: "Quả", label_en: "late_blight_fruit"
+   - Quả cà chua có vết lõm khô đen ở đáy/chóp quả: khoanh box_2d ôm vùng chóp quả, chan_doan: "Thối đít quả (Blossom End Rot)", bo_phan: "Quả", label_en: "blossom_end_rot_tomato"
+2. Tọa độ box_2d chuẩn hóa 0-1000 theo đúng thứ tự [ymin, xmin, ymax, xmax].
+3. Nếu cây/lá hoàn toàn khỏe mạnh: mảng detections là [].
+"""
 
         clean_mime = (mime_type or "image/jpeg").split(";")[0].strip()
+        gen_config = {
+            "response_mime_type": "application/json",
+            "temperature": 0.2
+        }
         try:
-            ai_response = model.generate_content(
-                [prompt, {"mime_type": clean_mime, "data": image_bytes}],
-                generation_config={"response_mime_type": "application/json", "temperature": 0.2},
-                request_options={"timeout": 5}
-            )
-        except Exception as primary_err:
-            logger.warning(f"[AI Diagnosis] Primary Gemini model failed ({primary_err}), retrying with gemini-2.5-flash...")
-            fallback_model = genai.GenerativeModel("gemini-2.5-flash")
-            ai_response = fallback_model.generate_content(
-                [prompt, {"mime_type": clean_mime, "data": image_bytes}],
-                generation_config={"response_mime_type": "application/json", "temperature": 0.2},
-                request_options={"timeout": 5}
-            )
+            gen_config["response_schema"] = PathologyResponse
+        except Exception as e_schema:
+            logger.debug(f"[AI Diagnosis] response_schema setup skipped: {e_schema}")
 
+        model_candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest"]
+        env_model = os.getenv("GEMINI_MODEL")
+        if env_model and env_model not in model_candidates:
+            model_candidates.insert(0, env_model)
+
+        ai_response = None
+        used_model_name = None
+        last_model_err = None
+
+        for m_name in model_candidates:
+            try:
+                curr_model = genai.GenerativeModel(m_name)
+                ai_response = curr_model.generate_content(
+                    [prompt, {"mime_type": clean_mime, "data": image_bytes}],
+                    generation_config=gen_config,
+                    request_options={"timeout": 12.0}
+                )
+                if ai_response and ai_response.text:
+                    used_model_name = m_name
+                    break
+            except Exception as m_err:
+                logger.warning(f"[AI Diagnosis] Gemini model '{m_name}' failed: {m_err}")
+                last_model_err = m_err
+
+        if not ai_response or not ai_response.text:
+            raise RuntimeError(f"All Gemini models failed. Last error: {last_model_err}")
         text = (ai_response.text or "").strip()
+        logger.info(f"[AI Diagnosis] Gemini model '{used_model_name}' full output:\n{text}")
         text = re.sub(r'^```json\s*', '', text, flags=re.MULTILINE)
         text = re.sub(r'```$', '', text, flags=re.MULTILINE).strip()
         first_brace = text.find("{")
@@ -1132,90 +1198,170 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
         if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
             text = text[first_brace:last_brace + 1]
         data = json.loads(text)
+        if "detailed_observations" not in data or not data["detailed_observations"]:
+            obs = []
+            for d in data.get("detections", []):
+                obs.append(f"Phát hiện {d.get('chan_doan', 'tổn thương')} trên {str(d.get('bo_phan', 'bộ phận')).lower()} (độ tin cậy {int(float(d.get('do_tin_cay', 0.9))*100)}%).")
+            if not obs and data.get("summary_message"):
+                obs.append(data["summary_message"])
+            data["detailed_observations"] = obs or ["Quan sát trực tiếp mẫu cây trồng."]
 
-        # 4. Hợp nhất và định vị lại Grounded Bounding Boxes trên ảnh gốc
-        raw_boxes = data.get("detections") or data.get("bounding_boxes", [])
-        health_status_str = str(data.get("health_status", "")).strip().lower()
-        is_explicitly_healthy = ("khỏe" in health_status_str) if health_status_str else False
-
-        # Nếu mô hình thị giác multimodal không trả về box nhưng phát hiện bệnh, tận dụng box từ mô hình CV cục bộ
-        if not raw_boxes and yolo_result and yolo_result.get("detected") and not is_explicitly_healthy:
-            cv_boxes = yolo_result.get("detections") or yolo_result.get("bounding_boxes", [])
-            if cv_boxes:
-                raw_boxes = cv_boxes
-
-        detected_flag = bool(data.get("detected", False)) or (not is_explicitly_healthy and len(raw_boxes) > 0)
+        # 4. Bảo toàn và hợp nhất kết quả chẩn đoán đa vùng (Gemini Vision Grounding & YOLOv8)
         organ_detected = data.get("plant_part") or (data.get("host_plant", {}).get("part_analyzed") if isinstance(data.get("host_plant"), dict) else None) or predicted_organ
 
-        disease_lbl = (
-            (data.get("diagnosis", {}).get("primary_issue") if isinstance(data.get("diagnosis"), dict) else None)
-            or data.get("disease_name")
-            or "Tổn thương cây trồng"
-        )
-        conf_val = float(data.get("confidence") or (data.get("diagnosis", {}).get("confidence_score", 88) / 100.0 if isinstance(data.get("diagnosis"), dict) else 0.88))
+        gemini_detections = data.get("detections") or []
+        if not gemini_detections and data.get("bounding_boxes"):
+            gemini_detections = data.get("bounding_boxes")
 
-        local_detected = bool(yolo_result and yolo_result.get("detected"))
-        local_boxes = (yolo_result.get("detections") or yolo_result.get("bounding_boxes", [])) if yolo_result else []
+        valid_gemini_detections = []
+        if isinstance(gemini_detections, list):
+            for item in gemini_detections:
+                if isinstance(item, dict) and ("box_2d" in item or "box" in item):
+                    valid_gemini_detections.append(item)
+                elif isinstance(item, (list, tuple)) and len(item) == 4:
+                    valid_gemini_detections.append({"box_2d": list(item)})
 
-        # Không để Gemini tự ý xóa kết quả phát hiện của mô hình local khi local đã phát hiện ổ bệnh
-        if is_explicitly_healthy and local_detected and local_boxes:
-            logger.info("[AI Diagnosis] Gemini trả 'Khỏe mạnh' nhưng mô hình local đã phát hiện ổ bệnh; bảo toàn kết quả local.")
-            raw_boxes = local_boxes
-            is_explicitly_healthy = False
-            disease_lbl = yolo_result.get("disease_name") or disease_lbl
-            if "khỏe" in disease_lbl.lower():
-                disease_lbl = "Phát hiện tổn thương thực vật"
-            data["health_status"] = "Bất thường / Có triệu chứng hại"
-            if isinstance(data.get("diagnosis"), dict):
-                data["diagnosis"]["primary_issue"] = disease_lbl
-            data["disease_name"] = disease_lbl
-            data["scientific_name"] = yolo_result.get("scientific_name") or data.get("scientific_name", "N/A")
-            conf_val = float(yolo_result.get("confidence") or conf_val)
-            data["confidence"] = conf_val
+        if valid_gemini_detections:
+            # Ưu tiên tập hợp detections đa vùng từ Gemini Vision (có spatial_anchor và chẩn đoán độc lập cho từng vị trí)
+            from common.yolo_detector.detector import normalize_and_constrain_detections
+            default_diag = (
+                (data.get("diagnosis", {}).get("primary_issue") if isinstance(data.get("diagnosis"), dict) else None)
+                or data.get("disease_name")
+                or (yolo_result.get("disease_name") if yolo_result else "Tổn thương cây trồng")
+            )
+            norm_gemini_dets = normalize_and_constrain_detections(
+                valid_gemini_detections,
+                default_disease=default_diag,
+                default_confidence=float(data.get("confidence") or 0.88),
+                img_w=1000,
+                img_h=1000
+            )
+            # Secondary Verification (MobileNetV3-48cls):
+            # Cắt từng vùng tổn thương box_2d và đối soát qua MobileNetV3-48cls
+            if img_bgr is not None and getattr(detector, "classifier", None) and getattr(detector.classifier, "model", None) is not None:
+                orig_h, orig_w = img_bgr.shape[:2]
+                for det in norm_gemini_dets:
+                    box = det.get("box_2d", [])
+                    if len(box) == 4:
+                        ymin, xmin, ymax, xmax = box
+                        y1 = max(0, int(ymin * orig_h / 1000.0))
+                        x1 = max(0, int(xmin * orig_w / 1000.0))
+                        y2 = min(orig_h, int(ymax * orig_h / 1000.0))
+                        x2 = min(orig_w, int(xmax * orig_w / 1000.0))
+                        if (y2 - y1) >= 10 and (x2 - x1) >= 10:
+                            patch_bgr = img_bgr[y1:y2, x1:x2]
+                            crop_res = detector.classifier.classify(patch_bgr)
+                            if crop_res.get("available") and crop_res.get("top1"):
+                                t1 = crop_res["top1"]
+                                det["mobilenet_v3_verification"] = {
+                                    "predicted_name": t1.get("name"),
+                                    "crop": t1.get("crop"),
+                                    "confidence": round(float(t1.get("confidence", 0)), 3),
+                                    "category": t1.get("category", "")
+                                }
 
-        if is_explicitly_healthy:
-            data["detected"] = False
-            data["detections"] = []
-            data["bounding_boxes"] = []
-            data["detections_count"] = 0
-            data["annotated_image"] = None
-            data["is_healthy"] = True
-            if not data.get("disease_name") or data.get("disease_name") == "Chưa xác định":
-                data["disease_name"] = "Cây Trồng Khỏe Mạnh"
-                data["scientific_name"] = "N/A"
-        else:
-            data["detected"] = True
-            data["is_healthy"] = False
-            # Render grounded bounding boxes lên ảnh OpenCV nếu có box
-            if raw_boxes and img_bgr is not None:
+            data["detections"] = norm_gemini_dets
+            data["bounding_boxes"] = [d["box_2d"] for d in norm_gemini_dets]
+            data["detections_count"] = len(norm_gemini_dets)
+            data["detected"] = len(norm_gemini_dets) > 0
+            data["is_healthy"] = len(norm_gemini_dets) == 0
+
+            # Cập nhật tên bệnh chính xác từ kết quả Structured Output của Gemini
+            primary_name = (
+                (data.get("diagnosis", {}).get("primary_issue") if isinstance(data.get("diagnosis"), dict) else None)
+                or (norm_gemini_dets[0].get("chan_doan") if norm_gemini_dets else None)
+                or default_diag
+            )
+            data["disease_name"] = primary_name
+            data["diagnosis_name"] = primary_name
+            data["primary_disease"] = primary_name
+            if isinstance(data.get("diagnosis"), dict) and data["diagnosis"].get("category"):
+                data["pathogen_type"] = data["diagnosis"]["category"]
+
+            if yolo_result and (not data.get("scientific_name") or data["scientific_name"] == "N/A"):
+                data["scientific_name"] = yolo_result.get("scientific_name", "N/A")
+            data["model_version"] = "Hybrid-v2.5 (Gemini Grounding + MobileNetV3-48cls)"
+
+            if img_bgr is not None and len(norm_gemini_dets) > 0:
                 rendered = detector.render_grounded_boxes(
                     img_bgr=img_bgr,
-                    grounded_boxes=raw_boxes,
+                    grounded_boxes=norm_gemini_dets,
                     organ=organ_detected,
-                    disease_label=disease_lbl,
-                    confidence=conf_val
+                    disease_label=data.get("disease_name") or default_diag,
+                    confidence=float(data.get("confidence") or 0.88)
                 )
-                data["detections"] = rendered["detections"]
-                data["bounding_boxes"] = rendered["bounding_boxes"]
-                data["annotated_image"] = rendered["annotated_image_base64"]
-                data["detections_count"] = rendered["detections_count"]
-            elif raw_boxes:
-                img_h, img_w = (img_bgr.shape[:2]) if img_bgr is not None else (None, None)
-                normalized_dets = normalize_and_constrain_detections(
-                    raw_boxes,
-                    default_disease=disease_lbl,
-                    default_confidence=conf_val,
-                    img_w=img_w,
-                    img_h=img_h
-                )
-                data["detections"] = normalized_dets
-                data["bounding_boxes"] = normalized_dets
-                data["detections_count"] = len(normalized_dets)
-            else:
+                data["annotated_image"] = rendered.get("annotated_image_base64")
+        elif yolo_result:
+            gemini_diag = (data.get("diagnosis", {}).get("primary_issue") if isinstance(data.get("diagnosis"), dict) else None) or data.get("disease_name")
+            is_generic = not gemini_diag or any(w in str(gemini_diag).lower() for w in ["chưa xác định", "bất thường"])
+            chosen_name = yolo_result.get("disease_name") if is_generic else gemini_diag
+
+            data["disease_name"] = chosen_name
+            data["diagnosis_name"] = chosen_name
+            data["primary_disease"] = yolo_result.get("primary_disease") or chosen_name
+            data["scientific_name"] = yolo_result.get("scientific_name") or data.get("scientific_name", "N/A")
+            data["confidence"] = yolo_result.get("confidence", 0.88)
+            data["severity"] = yolo_result.get("severity", "warning")
+            data["pathogen_type"] = yolo_result.get("pathogen_type") or data.get("pathogen_type", "Chưa xác định")
+            data["plant_part"] = yolo_result.get("plant_part", organ_detected)
+            data["plant_part_detected"] = yolo_result.get("plant_part_detected", organ_detected)
+            data["detected"] = bool(yolo_result.get("detected", False))
+            data["is_healthy"] = bool(yolo_result.get("is_healthy", not data["detected"]))
+            data["detections"] = yolo_result.get("detections", [])
+            data["bounding_boxes"] = yolo_result.get("bounding_boxes", [])
+            data["detections_count"] = len(data["detections"])
+            data["annotated_image"] = yolo_result.get("annotated_image_base64")
+            data["diagnosis_status"] = yolo_result.get("diagnosis_status", "confirmed" if data["detected"] else ("confirmed" if data["is_healthy"] else "uncertain"))
+            data["model_version"] = "Hybrid-v2.5 (Gemini Grounding + YOLOv8/MobileNetV3)"
+            data["model_version"] = yolo_result.get("model_version", "YOLOv8n-Custom")
+
+            if isinstance(data.get("diagnosis"), dict):
+                data["diagnosis"]["primary_issue"] = data["disease_name"]
+                conf_100 = int(round(data["confidence"] * 100)) if data["confidence"] <= 1.0 else int(data["confidence"])
+                data["diagnosis"]["confidence_score"] = conf_100
+                data["diagnosis"]["category"] = data["pathogen_type"]
+            data["health_status"] = "Khỏe mạnh" if data["is_healthy"] else "Bất thường / Có triệu chứng hại"
+        else:
+            raw_boxes = data.get("detections") or data.get("bounding_boxes", [])
+            health_status_str = str(data.get("health_status", "")).strip().lower()
+            is_explicitly_healthy = ("khỏe" in health_status_str) if health_status_str else False
+
+            if is_explicitly_healthy:
+                data["detected"] = False
                 data["detections"] = []
                 data["bounding_boxes"] = []
                 data["detections_count"] = 0
                 data["annotated_image"] = None
+                data["is_healthy"] = True
+                if not data.get("disease_name") or data.get("disease_name") == "Chưa xác định":
+                    data["disease_name"] = "Cây Trồng Khỏe Mạnh"
+                    data["scientific_name"] = "N/A"
+            else:
+                data["detected"] = True
+                data["is_healthy"] = False
+                disease_lbl = (
+                    (data.get("diagnosis", {}).get("primary_issue") if isinstance(data.get("diagnosis"), dict) else None)
+                    or data.get("disease_name")
+                    or "Tổn thương cây trồng"
+                )
+                conf_val = float(data.get("confidence") or (data.get("diagnosis", {}).get("confidence_score", 88) / 100.0 if isinstance(data.get("diagnosis"), dict) else 0.88))
+                if raw_boxes and img_bgr is not None:
+                    rendered = detector.render_grounded_boxes(
+                        img_bgr=img_bgr,
+                        grounded_boxes=raw_boxes,
+                        organ=organ_detected,
+                        disease_label=disease_lbl,
+                        confidence=conf_val
+                    )
+                    data["detections"] = rendered["detections"]
+                    data["bounding_boxes"] = rendered["bounding_boxes"]
+                    data["annotated_image"] = rendered["annotated_image_base64"]
+                    data["detections_count"] = rendered["detections_count"]
+                else:
+                    data["detections"] = []
+                    data["bounding_boxes"] = []
+                    data["detections_count"] = 0
+                    data["annotated_image"] = None
 
         # 5. Đảm bảo toàn vẹn hợp đồng API (Backward & Forward Compatibility) & Nhận diện Nông sản
         crop_recognized = data.get("plant_name") or crop_type or "Nông sản"
@@ -1238,7 +1384,7 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
             else "Quan sát trực tiếp trên mẫu cây"
         )
         data["symptoms_observed"] = data.get("observed_symptoms", [])
-        data["model_version"] = "Hybrid-v2.5 (MobileNetV3-48cls + Gemini-Multimodal-Grounding)"
+        data["model_version"] = "Hybrid-v2.5 (Gemini Grounding + MobileNetV3-48cls)"
         data["tier1_prediction"] = yolo_result.get("tier1_top1") if yolo_result else None
 
         # Chuẩn hóa tác nhân nếu phát hiện phức hợp
@@ -1260,12 +1406,13 @@ Trả về ĐÚNG định dạng JSON thuần túy (không kèm bất kỳ văn 
         return data
 
     except Exception as e:
-        logger.warning(f"Gemini Vision call failed, preserving local result: {e}")
+        logger.error(f"[AI Diagnosis] Gemini Vision pipeline failed: {type(e).__name__}: {e}", exc_info=True)
         return _build_local_only_result(
             yolo_result,
             symptoms=symptoms,
             crop_type=crop_type,
             gemini_status="failed",
-            has_image=bool(image_url)
+            has_image=bool(image_url),
+            error_msg=f"{type(e).__name__}: {e}"
         )
 

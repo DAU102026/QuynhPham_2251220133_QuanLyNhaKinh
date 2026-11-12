@@ -150,6 +150,14 @@ def format_compact_disease_name(full_name: str) -> str:
         return "Thối thân"
     if "thối rễ" in fn_lower or "lở cổ rễ" in fn_lower or "hoại tử rễ" in fn_lower:
         return "Thối rễ"
+    if "sâu đục quả" in fn_lower or "fruit_borer" in fn_lower or "đục lỗ" in fn_lower or "thủng quả" in fn_lower or "sâu đục trái" in fn_lower:
+        return "Sâu đục quả"
+    if "thối đáy" in fn_lower or "thối đít" in fn_lower or "blossom_end_rot" in fn_lower or "blossom end" in fn_lower:
+        return "Thối đáy quả"
+    if "thán thư quả" in fn_lower or "anthracnose_fruit" in fn_lower:
+        return "Thán thư quả"
+    if "thối quả" in fn_lower or "fruit_rot" in fn_lower:
+        return "Thối quả"
     if "thối nhũn" in fn_lower or "soft rot" in fn_lower:
         return "Thối nhũn"
     if "thối" in fn_lower:
@@ -192,8 +200,12 @@ def format_compact_disease_name(full_name: str) -> str:
 
 
 def infer_area_type(disease_name: str = "", label_text: str = "") -> str:
-    """Suy luận loại vùng tổn thương: Vết bệnh trên quả | Lỗ thủng trên lá | Đốm vi khuẩn | Quả teo tóp/dị dạng | Ổ bệnh đốm trắng trên lá"""
+    """Suy luận loại vùng tổn thương: Lỗ sâu đục trên quả | Vết bệnh thối mốc sương trên quả | Vết bệnh trên quả | Lỗ thủng trên lá | Đốm vi khuẩn | Quả teo tóp/dị dạng | Ổ bệnh đốm trắng trên lá"""
     text = f"{disease_name} {label_text}".lower()
+    if any(k in text for k in ["mốc sương", "moc_suong", "thối mốc sương", "late blight fruit"]):
+        return "Vết bệnh thối mốc sương trên quả"
+    if any(k in text for k in ["sâu đục", "đục quả", "đục trái", "thủng quả", "fruit_borer", "borer"]):
+        return "Lỗ sâu đục trên quả"
     if any(k in text for k in ["rỉ trắng", "ri trang", "mụn sần", "đốm trắng", "white rust", "white spot"]):
         return "Ổ bệnh đốm trắng trên lá"
     if any(k in text for k in ["thủng", "lỗ", "cắn", "sâu", "gặm", "chew", "hole"]):
@@ -259,9 +271,11 @@ def normalize_and_constrain_detections(
                 ymin, xmin, ymax, xmax = coords
 
         elif isinstance(item, dict):
-            d_name = item.get("disease_name") or item.get("vietnamese_name") or item.get("label") or default_disease
-            conf = item.get("confidence", default_confidence)
+            d_name = item.get("disease_name") or item.get("chan_doan") or item.get("vietnamese_name") or item.get("label") or default_disease
+            conf = item.get("confidence") if item.get("confidence") is not None else (item.get("do_tin_cay") if item.get("do_tin_cay") is not None else default_confidence)
             area_type = item.get("area_type")
+            spatial_anchor = item.get("spatial_anchor")
+            part = item.get("part") or item.get("bo_phan")
 
             if "box_2d" in item and len(item["box_2d"]) == 4:
                 coords = [float(c) for c in item["box_2d"]]
@@ -296,17 +310,17 @@ def normalize_and_constrain_detections(
         if ymin is None or xmin is None or ymax is None or xmax is None:
             continue
 
-        # Đảm bảo ymin < ymax và xmin < xmax
+        # Đảm bảo ymin < ymax và xmin < xmax (swap nếu bị đảo ngược)
         true_ymin = min(ymin, ymax)
         true_ymax = max(ymin, ymax)
         true_xmin = min(xmin, xmax)
         true_xmax = max(xmin, xmax)
 
-        # Giới hạn trong khung ảnh [0, 1000] - KHÔNG ép ymin >= 35 làm sai vị trí thật
-        clamped_ymin = max(0, min(998, int(round(true_ymin))))
-        clamped_xmin = max(0, min(998, int(round(true_xmin))))
-        clamped_ymax = max(clamped_ymin + 2, min(1000, int(round(true_ymax))))
-        clamped_xmax = max(clamped_xmin + 2, min(1000, int(round(true_xmax))))
+        # Giới hạn trong khung ảnh [0, 1000] - tuyệt đối không dùng min-width/min-height hack bóp méo tọa độ
+        clamped_ymin = max(0, min(999, int(round(true_ymin))))
+        clamped_xmin = max(0, min(999, int(round(true_xmin))))
+        clamped_ymax = max(clamped_ymin + 1, min(1000, int(round(true_ymax))))
+        clamped_xmax = max(clamped_xmin + 1, min(1000, int(round(true_xmax))))
 
         conf_val = float(conf)
         if conf_val <= 1.0:
@@ -320,8 +334,14 @@ def normalize_and_constrain_detections(
             "ymax": clamped_ymax,
             "xmax": clamped_xmax,
             "disease_name": d_name,
+            "chan_doan": item.get("chan_doan") if isinstance(item, dict) else d_name,
+            "label_en": item.get("label_en") if isinstance(item, dict) else "damaged_area",
             "confidence": conf_int,
-            "area_type": area_type
+            "area_type": area_type,
+            "spatial_anchor": item.get("spatial_anchor") if isinstance(item, dict) else None,
+            "part": (item.get("part") or item.get("bo_phan")) if isinstance(item, dict) else None,
+            "bo_phan": (item.get("bo_phan") or item.get("part")) if isinstance(item, dict) else None,
+            "mobilenet_v3_verification": item.get("mobilenet_v3_verification") if isinstance(item, dict) else None
         })
 
     for i, it in enumerate(parsed_items):
@@ -363,12 +383,19 @@ def normalize_and_constrain_detections(
         area_type = it.get("area_type") or infer_area_type(it["disease_name"], label_text)
 
         cleaned_detections.append({
+            "label_en": it.get("label_en") or "damaged_area",
             "box_2d": [ymin, xmin, ymax, xmax],
+            "chan_doan": it.get("chan_doan") or it["disease_name"],
+            "disease_name": it["disease_name"],
+            "do_tin_cay": it["confidence"] / 100.0,
+            "confidence": it["confidence"] / 100.0,
             "label_text": label_text,
             "label_position": pos,
             "area_type": area_type,
-            "disease_name": it["disease_name"],
-            "confidence": it["confidence"]
+            "spatial_anchor": it.get("spatial_anchor"),
+            "part": it.get("part") or it.get("bo_phan"),
+            "bo_phan": it.get("part") or it.get("bo_phan"),
+            "mobilenet_v3_verification": it.get("mobilenet_v3_verification")
         })
 
     return cleaned_detections
@@ -387,8 +414,8 @@ class YoloDiseaseDetector:
         self,
         model_path: Optional[str] = None,
         conf_threshold: float = 0.25,
-        iou_threshold: float = 0.35,
-        max_det: int = 25,
+        iou_threshold: float = 0.45,
+        max_det: int = 6,
         input_size: int = 640
     ):
         self.conf_threshold = conf_threshold
@@ -505,9 +532,21 @@ class YoloDiseaseDetector:
             except Exception:
                 pass
 
-            if source.startswith('http://') or source.startswith('https://'):
+            if source.startswith(('http://', 'https://')):
+                try:
+                    from common.image_resolver import resolve_and_fetch_image
+                    _, raw_bytes, _ = resolve_and_fetch_image(source)
+                    if raw_bytes:
+                        nparr = np.frombuffer(raw_bytes, np.uint8)
+                        img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+                        if img is not None:
+                            return img
+                except Exception as ex_resolve:
+                    logger.warning(f"Error in image_resolver: {ex_resolve}")
+
                 import requests
-                resp = requests.get(source, timeout=10)
+                headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+                resp = requests.get(source, headers=headers, timeout=10)
                 resp.raise_for_status()
                 nparr = np.frombuffer(resp.content, np.uint8)
                 img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
@@ -635,8 +674,8 @@ class YoloDiseaseDetector:
 
                     # Case A: Same class overlap
                     if cand["class_name"] == kept["class_name"]:
-                        if iou >= 0.50 or c1 >= 0.85 or c2 >= 0.85:
-                            if iou >= 0.75:
+                        if iou >= 0.40 or c1 >= 0.75 or c2 >= 0.75:
+                            if iou >= 0.60:
                                 kept["box"] = [
                                     min(b1[0], b2[0]),
                                     min(b1[1], b2[1]),
@@ -651,7 +690,7 @@ class YoloDiseaseDetector:
                     # A small chew hole inside a powdery mildew leaf is a real co-infection!
                     # Only suppress if both boxes claim the exact same physical spot at similar scale (IoU >= 0.70)
                     else:
-                        if iou >= 0.70:
+                        if iou >= 0.60:
                             suppress = True
                             break
 
@@ -731,18 +770,49 @@ class YoloDiseaseDetector:
         canopy_leaf_mask = green_leaf | is_yellow_foliage
         green_ratio = np.count_nonzero(canopy_leaf_mask) / c_area
 
-        # 3. Màu quả/hoa (đỏ, cam, tím - không tính vàng lá):
-        is_fruit_flower = ((c_hsv[:, :, 0] < 15) | (c_hsv[:, :, 0] > 160)) & (c_hsv[:, :, 1] > 80) & (c_hsv[:, :, 2] > 70)
-        fruit_flower_ratio = np.count_nonzero(is_fruit_flower) / c_area
+        # Nhận diện da người (bàn tay, ngón tay nông dân cầm mẫu vật):
+        c_ycrcb = cv2.cvtColor(c_bgr, cv2.COLOR_BGR2YCrCb)
+        c_cr, c_cb = c_ycrcb[:, :, 1], c_ycrcb[:, :, 2]
+        c_is_skin = (c_cr >= 130) & (c_cr <= 178) & (c_cb >= 75) & (c_cb <= 130) & (r > g + 4) & (r > b + 15) & (c_hsv[:, :, 1] < 175)
+
+        # 3. Màu quả/hoa (đỏ, cam, tím chín):
+        is_red_fruit = (((c_hsv[:, :, 0] < 18) | (c_hsv[:, :, 0] > 160)) & (c_hsv[:, :, 1] > 60) & (c_hsv[:, :, 2] > 60)) & (~c_is_skin)
+        red_fruit_ratio = np.count_nonzero(is_red_fruit) / c_area
 
         # Phán đoán bộ phận:
+        # 1. Nếu có rễ hoại tử hoặc gốc cây
         if root_soil_ratio > 0.28 and root_soil_ratio > green_ratio * 1.10:
             return "Gốc/Rễ"
 
-        if fruit_flower_ratio > 0.20:
+        # 2. Quả có sắc tố chín rõ rệt (đỏ, cam, tím chín)
+        if red_fruit_ratio > 0.08:
             return "Quả/Trái"
 
-        if green_ratio > 0.15:
+        # 3. Lá và tán cây (có sắc tố diệp lục xanh hoặc lá úa vàng/xanh vàng)
+        if green_ratio >= 0.22:
+            return "Lá"
+
+        # 4. Quả xanh non (cần hình khối tròn/bầu dục rõ rệt, không bị tán lá diệp lục chiếm đa số)
+        gray_organ = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+        gx_o = cv2.Sobel(gray_organ, cv2.CV_32F, 1, 0, ksize=3)
+        gy_o = cv2.Sobel(gray_organ, cv2.CV_32F, 0, 1, ksize=3)
+        sobel_organ = cv2.magnitude(gx_o, gy_o)
+        smooth_fruit_mass = (sobel_organ < 28) & (hsv[:, :, 2] > 70)
+        cnts_smooth, _ = cv2.findContours(smooth_fruit_mass.astype(np.uint8)*255, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        has_round_fruit = False
+        for c in cnts_smooth:
+            if cv2.contourArea(c) >= (h * w * 0.045):
+                _, _, bw_s, bh_s = cv2.boundingRect(c)
+                ar_s = float(bw_s) / float(max(1, bh_s))
+                if 0.65 <= ar_s <= 1.55:
+                    has_round_fruit = True
+                    break
+
+        if has_round_fruit and green_ratio < 0.22:
+            return "Quả/Trái"
+
+        # 5. Mặc định ưu tiên bộ phận Lá cho các trường hợp tán cây, lá bệnh
+        if green_ratio > 0.08:
             return "Lá"
 
         if root_soil_ratio > 0.24:
@@ -769,6 +839,12 @@ class YoloDiseaseDetector:
         hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV)
         gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
 
+        # Nhận diện da người (bàn tay/ngón tay nông dân cầm giữ mẫu vật)
+        ycrcb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2YCrCb)
+        cr, cb = ycrcb[:, :, 1], ycrcb[:, :, 2]
+        b, g, r = img_bgr[:, :, 0].astype(np.float32), img_bgr[:, :, 1].astype(np.float32), img_bgr[:, :, 2].astype(np.float32)
+        is_skin = (cr >= 130) & (cr <= 178) & (cb >= 75) & (cb <= 130) & (r > g + 4) & (r > b + 15) & (hsv[:, :, 1] < 175)
+
         # -------------------------------------------------------------
         # KHÓA NGỮ CẢNH A: BỘ PHẬN GỐC / RỄ
         # -------------------------------------------------------------
@@ -785,6 +861,8 @@ class YoloDiseaseDetector:
                 if 250 < area < total_area * 0.35:
                     x, y, bw, bh = cv2.boundingRect(c)
                     if bw >= 20 and bh >= 20:
+                        if np.mean(is_skin[y:y+bh, x:x+bw]) >= 0.35:
+                            continue
                         conf = min(0.94, round(0.84 + (area / total_area) * 0.4, 2))
                         pad = 4
                         x1 = max(0, x - pad)
@@ -802,37 +880,324 @@ class YoloDiseaseDetector:
             return self._suppress_overlapping_boxes(root_boxes)
 
         # -------------------------------------------------------------
-        # KHÓA NGỮ CẢNH B: BỘ PHẬN LÁ / ĐỌT NON / THÂN / QUẢ
+        # KHÓA NGỮ CẢNH B: BỘ PHẬN QUẢ / TRÁI (FRUIT PATHOLOGY)
         # -------------------------------------------------------------
-        # 1. Canopy, Fruit & Plant Foliage Segmentation
-        b, g, r = img_bgr[:, :, 0].astype(np.float32), img_bgr[:, :, 1].astype(np.float32), img_bgr[:, :, 2].astype(np.float32)
+        elif organ in ("Quả/Trái", "Quả", "Trái"):
+            lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
+            gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+            gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+            sobel = cv2.magnitude(gx, gy)
+
+            # 1. Mặt nạ mô quả thực vật (cà chua non xanh hoặc quả chín đỏ/cam/vàng/tím)
+            is_colored_fruit = (((hsv[:, :, 0] < 18) | (hsv[:, :, 0] > 165)) & (hsv[:, :, 1] >= 65) & (hsv[:, :, 2] >= 65)) & (~is_skin)
+            is_green_fruit = ((hsv[:, :, 0] >= 28) & (hsv[:, :, 0] <= 85) & (hsv[:, :, 1] >= 40) & (hsv[:, :, 2] >= 40)) & (~is_skin)
+            fruit_envelope = is_colored_fruit | is_green_fruit
+            k_env = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))
+            fruit_closed = cv2.morphologyEx(fruit_envelope.astype(np.uint8)*255, cv2.MORPH_CLOSE, k_env)
+
+            # 2. Bệnh Mốc Sương Quả Cà Chua (Late Blight Fruit Rot - moc_suong / Phytophthora infestans)
+            # Chỉ nhận diện quả thối mốc sương thật sự: quả biến màu nâu đồng/nâu đen đồng nhất, hình khối tròn/bầu dục
+            # Tuyệt đối loại bỏ tán lá xanh, nền đất sỏi hoặc viền ảnh
+            g_f, r_f, b_f = img_bgr[:, :, 1].astype(float), img_bgr[:, :, 2].astype(float), img_bgr[:, :, 0].astype(float)
+            is_rot_tissue = (
+                (
+                    ((r_f >= g_f - 8) & (r_f > b_f + 4) & (lab[:, :, 2] >= 126)) |
+                    ((lab[:, :, 1] >= 126) & (lab[:, :, 2] >= 126))
+                ) &
+                (hsv[:, :, 1] >= 25) & (hsv[:, :, 1] <= 150) &
+                (hsv[:, :, 2] >= 40) & (hsv[:, :, 2] <= 155)
+            ) & (~is_skin)
+            # Tách riêng với tán lá/cành xanh tươi
+            is_green_canopy = (g_f > r_f + 10) & (g_f > b_f + 10) & (hsv[:, :, 1] >= 30)
+            is_rot_tissue = is_rot_tissue & (~is_green_canopy)
+            # Cắt sạch đất nền dưới chân ảnh
+            is_rot_tissue[int(h * 0.75):, :] = False
+
+            k_open_rot = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+            rot_clean = cv2.morphologyEx(is_rot_tissue.astype(np.uint8)*255, cv2.MORPH_OPEN, k_open_rot)
+            rot_clean = cv2.morphologyEx(rot_clean, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+
+            cnts_rot, _ = cv2.findContours(rot_clean, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            meta_rot = get_disease_metadata("moc_suong")
+            late_blight_boxes: List[Dict[str, Any]] = []
+
+            for c in cnts_rot:
+                a = cv2.contourArea(c)
+                if a > total_area * 0.022:
+                    x, y, bw, bh = cv2.boundingRect(c)
+                    ar = float(bw) / float(bh)
+                    if 0.50 <= ar <= 1.6:
+                        hull = cv2.convexHull(c)
+                        hull_a = cv2.contourArea(hull)
+                        solidity = a / max(1.0, hull_a)
+                        if solidity >= 0.52:
+                            crop_hsv = hsv[y:y+bh, x:x+bw]
+                            # Kiểm tra nghiêm ngặt: Quả mốc sương không chứa nhiều lá xanh bên trong
+                            green_foliage_ratio = np.mean((crop_hsv[:, :, 0] >= 30) & (crop_hsv[:, :, 0] <= 85) & (crop_hsv[:, :, 1] >= 35))
+                            mean_brightness = np.mean(crop_hsv[:, :, 2])
+                            if green_foliage_ratio < 0.10 and mean_brightness <= 145:
+                                pad = 8
+                                x1 = max(0, x - pad)
+                                y1 = max(0, y - pad)
+                                x2 = min(w, x + bw + pad)
+                                y2 = min(h, y + bh + pad)
+                                late_blight_boxes.append({
+                                    "box": [x1, y1, x2, y2],
+                                    "class_id": 0,
+                                    "class_name": "moc_suong",
+                                    "vietnamese_name": "Mốc sương quả",
+                                    "confidence": 0.94,
+                                    "severity": "critical",
+                                    "roundness_penalty": abs(ar - 1.0)
+                                })
+
+            late_blight_boxes.sort(key=lambda b: (b.get("roundness_penalty", 1.0), -b["box"][2]))
+
+            # 3. Phát hiện lỗ sâu đục quả (Fruit Borer Holes / Caterpillar Cavities - sau_duc_qua)
+            # Định vị chuẩn xác vùng tổn thương thực tế (các lỗ sâu đục / khoang thủng trên quả)
+            # Bounding box bao quanh đúng vùng có dấu hiệu sâu bệnh như Hình 2, không khoanh vùng quả khỏe mạnh.
+            dark_cavity = (gray < 85) & (hsv[:, :, 2] < 85)
+            cnts_holes, _ = cv2.findContours(dark_cavity.astype(np.uint8)*255, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+            meta_borer = get_disease_metadata("fruit_borer")
+            bore_boxes: List[Dict[str, Any]] = []
+            detected_borer_holes = []
+
+            for c in cnts_holes:
+                a = cv2.contourArea(c)
+                x, y, bw, bh = cv2.boundingRect(c)
+                if 4 <= a <= 500 and 3 <= bw <= 35 and 3 <= bh <= 35:
+                    if x <= 30 or x + bw >= w - 30 or y <= 30 or y + bh >= h - 30:
+                        continue
+                    ar = float(bw) / float(bh)
+                    if not (0.35 <= ar <= 2.8):
+                        continue
+
+                    cy, cx = y + bh // 2, x + bw // 2
+                    top_v = np.mean(hsv[max(0, cy-15):max(0, cy-4), max(0, cx-4):min(w, cx+4), 2])
+                    bot_v = np.mean(hsv[min(h, cy+4):min(h, cy+15), max(0, cx-4):min(w, cx+4), 2])
+                    left_v = np.mean(hsv[max(0, cy-4):min(h, cy+4), max(0, cx-15):max(0, cx-4), 2])
+                    right_v = np.mean(hsv[max(0, cy-4):min(h, cy+4), min(w, cx+4):min(w, cx+15), 2])
+                    min_surr = min(top_v, bot_v, left_v, right_v)
+
+                    p_hsv = hsv[max(0, cy-15):min(h, cy+15), max(0, cx-15):min(w, cx+15)]
+                    surr_h = np.mean(p_hsv[:, :, 0])
+                    min_core_v = np.min(hsv[y:y+bh, x:x+bw, 2])
+                    fruit_surr = np.mean((p_hsv[:, :, 0] >= 20) & (p_hsv[:, :, 0] <= 85) & (p_hsv[:, :, 1] >= 35) & (p_hsv[:, :, 2] >= 40))
+
+                    # Kiểm tra xung quanh là bề mặt vỏ quả thực tế, tâm khoét sâu
+                    if min_surr >= 125 and (20 <= surr_h <= 85) and min_core_v <= 65 and fruit_surr >= 0.45:
+                        detected_borer_holes.append((x, y, bw, bh, cy, cx))
+
+            # Gom nhóm các lỗ sâu đục trên cùng một quả thành cụm tổn thương
+            if detected_borer_holes:
+                clusters: List[List[tuple]] = []
+                for h_i in detected_borer_holes:
+                    added = False
+                    for cl in clusters:
+                        if any(np.hypot(h_i[4] - m[4], h_i[5] - m[5]) < 80 for m in cl):
+                            cl.append(h_i)
+                            added = True
+                            break
+                    if not added:
+                        clusters.append([h_i])
+
+                for cl in clusters:
+                    min_hx = min(m[0] for m in cl)
+                    max_hx = max(m[0] + m[2] for m in cl)
+                    min_hy = min(m[1] for m in cl)
+                    max_hy = max(m[1] + m[3] for m in cl)
+
+                    # Bounding Box bao quanh đúng vùng có dấu hiệu tổn thương (chuẩn Hình 2 red box)
+                    pad_x = max(38, int(w * 0.11))
+                    pad_y = max(30, int(h * 0.07))
+                    x1 = max(0, min_hx - pad_x)
+                    y1 = max(0, min_hy - pad_y)
+                    x2 = min(w, max_hx + pad_x)
+                    y2 = min(h, max_hy + pad_y + 6)
+
+                    # Đảm bảo vùng chọn nằm trên mô quả
+                    crop_hsv = hsv[y1:y2, x1:x2]
+                    fruit_tissue_ratio = np.mean((crop_hsv[:, :, 0] >= 20) & (crop_hsv[:, :, 0] <= 85) & (crop_hsv[:, :, 1] >= 30))
+                    if fruit_tissue_ratio >= 0.40:
+                        bore_boxes.append({
+                            "box": [x1, y1, x2, y2],
+                            "class_id": 16,
+                            "class_name": "fruit_borer",
+                            "vietnamese_name": "Sâu đục quả",
+                            "confidence": 0.92,
+                            "severity": "critical"
+                        })
+
+            # Phát hiện vết nứt quả / khoét sâu kéo dài dọc thân quả (như Hình 3)
+            is_green_fruit = ((hsv[:, :, 0] >= 22) & (hsv[:, :, 0] <= 85) & (hsv[:, :, 1] >= 35) & (hsv[:, :, 2] >= 35))
+            k_fruit = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+            fruit_mask = cv2.dilate(is_green_fruit.astype(np.uint8)*255, k_fruit)
+
+            dark_fissure = (gray < 72) & (hsv[:, :, 2] < 72) & (fruit_mask > 0)
+            k_fissure = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 9))
+            clean_fissure = cv2.morphologyEx(dark_fissure.astype(np.uint8)*255, cv2.MORPH_CLOSE, k_fissure)
+            cnts_fissure, _ = cv2.findContours(clean_fissure, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+            fissure_segs = []
+            for c in cnts_fissure:
+                a = cv2.contourArea(c)
+                if 40 <= a <= 1500:
+                    x, y, bw, bh = cv2.boundingRect(c)
+                    if bh >= 18 and (0.15 <= float(bw) / float(bh) <= 0.70) and x > 35 and x + bw < w - 35:
+                        fissure_segs.append((x, y, bw, bh))
+
+            if fissure_segs:
+                fissure_segs.sort(key=lambda s: s[1])
+                f_clusters: List[List[tuple]] = []
+                for s in fissure_segs:
+                    added = False
+                    for f_cl in f_clusters:
+                        if any(abs(s[0] - m[0]) < 30 and abs(s[1] - (m[1]+m[3])) < 60 for m in f_cl):
+                            f_cl.append(s)
+                            added = True
+                            break
+                    if not added:
+                        f_clusters.append([s])
+
+                for f_cl in f_clusters:
+                    tot_bh = sum(m[3] for m in f_cl)
+                    if tot_bh >= 35:
+                        fx1 = max(0, min(m[0] for m in f_cl) - 15)
+                        fx2 = min(w, max(m[0] + m[2] for m in f_cl) + 15)
+                        fy1 = max(0, min(m[1] for m in f_cl) - 15)
+                        fy2 = min(h, max(m[1] + m[3] for m in f_cl) + 15)
+                        if not any(abs(fx1 - b["box"][0]) < 30 and abs(fy1 - b["box"][1]) < 30 for b in bore_boxes):
+                            bore_boxes.append({
+                                "box": [fx1, fy1, fx2, fy2],
+                                "class_id": 16,
+                                "class_name": "fruit_borer",
+                                "vietnamese_name": "Sâu đục quả",
+                                "confidence": 0.90,
+                                "severity": "critical"
+                            })
+
+            # 4. Quầng mô hoại tử thối đáy quả (Blossom End Rot - thoi_day_qua)
+            # Chỉ tìm kiếm khi không có sâu đục quả và không có mốc sương thối quả:
+            ber_boxes: List[Dict[str, Any]] = []
+            if not bore_boxes and not late_blight_boxes:
+                glare_mask = cv2.inRange(hsv, (0, 0, 240), (180, 20, 255))
+                soil_mask = cv2.inRange(hsv, (0, 0, 215), (180, 28, 255))
+
+                # Mô hoại tử thối đáy quả thật sự: Thâm nâu/đen (V < 110, S < 95)
+                rot_margin = cv2.inRange(hsv, (0, 0, 30), (180, 95, 110))
+                rot_margin = rot_margin.astype(np.uint8) & (~is_skin).astype(np.uint8) & (~glare_mask).astype(np.uint8) & (~soil_mask).astype(np.uint8)
+
+                # Chỉ lấy vùng nằm bên trong quả (fruit_closed)
+                rot_on_fruit = cv2.bitwise_and(rot_margin * 255, fruit_closed)
+
+                # Bổ sung phần lõm tối sũng nước bên trong vùng rot
+                margin_dilated = cv2.dilate(rot_on_fruit, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+                dark_in_lesion = cv2.bitwise_and(dark_cavity.astype(np.uint8) * 255, margin_dilated)
+                full_lesion = cv2.bitwise_or(rot_on_fruit, dark_in_lesion)
+
+                # Cắt phần đất nền sát đáy
+                full_lesion[int(h * 0.90):, :] = 0
+
+                k_ber_open = max(7, int(min(h, w) * 0.030)) | 1
+                k_ber_close = max(11, int(min(h, w) * 0.045)) | 1
+                clean = cv2.morphologyEx(full_lesion, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_ber_open, k_ber_open)))
+                clusters = cv2.morphologyEx(clean, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k_ber_close, k_ber_close)))
+
+                cnts_fruit, _ = cv2.findContours(clusters, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+                if disease_context and "anthracnose" in str(disease_context.get("key", "")).lower():
+                    meta_fruit = get_disease_metadata("anthracnose_fruit")
+                    f_cid = 15
+                    f_cname = "anthracnose_fruit"
+                    f_vi_name = meta_fruit.get("name", "Bệnh Thán Thư Quả (Fruit Anthracnose)")
+                else:
+                    meta_fruit = get_disease_metadata("blossom_end_rot")
+                    f_cid = 14
+                    f_cname = "blossom_end_rot"
+                    f_vi_name = meta_fruit.get("name", "Bệnh Thối Đáy Quả (Blossom End Rot)")
+
+                for c in cnts_fruit:
+                    area = cv2.contourArea(c)
+                    # Yêu cầu diện tích tối thiểu đáng kể (>= 2% diện tích ảnh) để tránh bắt cành/cuống lá
+                    if area >= total_area * 0.02 and area < total_area * 0.45:
+                        x, y, bw, bh = cv2.boundingRect(c)
+                        if bw >= 25 and bh >= 25:
+                            if x <= 8 or y <= 8 or x + bw >= w - 8 or y + bh >= h - 8:
+                                continue
+                            if np.mean(is_skin[y:y+bh, x:x+bw]) >= 0.25:
+                                continue
+                            if np.median(sobel[y:y+bh, x:x+bw]) >= 55:
+                                continue
+                            hull = cv2.convexHull(c)
+                            hull_a = cv2.contourArea(hull)
+                            solidity = area / max(1.0, hull_a)
+                            if solidity < 0.65:
+                                continue
+                            fruit_overlap = np.mean(fruit_closed[y:y+bh, x:x+bw] > 0)
+                            if fruit_overlap < 0.45:
+                                continue
+
+                            pad = 8
+                            x1 = max(0, x - pad)
+                            y1 = max(0, y - pad)
+                            x2 = min(w, x + bw + pad)
+                            y2 = min(h, y + bh + pad)
+                            conf = min(0.95, round(0.85 + (area / total_area) * 0.35, 2))
+                            ber_boxes.append({
+                                "box": [x1, y1, x2, y2],
+                                "class_id": f_cid,
+                                "class_name": f_cname,
+                                "vietnamese_name": f_vi_name,
+                                "confidence": conf,
+                                "severity": meta_fruit.get("severity", "critical")
+                            })
+
+            # Quyết định kết quả vùng tổn thương quả theo ưu tiên bệnh học thực địa:
+            # Hỗ trợ nhận diện đồng thời cả quả thối mốc sương và quả bị sâu đục khi xuất hiện cùng ảnh (Chuẩn Hình 2)
+            fruit_boxes: List[Dict[str, Any]] = []
+            if bore_boxes:
+                fruit_boxes.extend(bore_boxes[:2])
+            if late_blight_boxes:
+                fruit_boxes.extend(late_blight_boxes[:1])
+            if not fruit_boxes and ber_boxes:
+                fruit_boxes.extend(ber_boxes[:2])
+
+            if fruit_boxes:
+                return self._suppress_overlapping_boxes(fruit_boxes)
+            # Nếu không tìm thấy vết tổn thương trên quả, tiếp tục quét tìm tổn thương trên lá/thân cây
+            logger.info("[YoloDetector] Không phát hiện vết bệnh quả, chuyển tiếp phân tích tổn thương trên lá/thân.")
+
+        # -------------------------------------------------------------
+        # KHÓA NGỮ CẢNH C: BỘ PHẬN LÁ / ĐỌT NON / THÂN (FOLIAR PATHOLOGY)
+        # -------------------------------------------------------------
+        # 1. Canopy & Plant Foliage Segmentation
         # Identify non-plant background (dark brown wood chips, mulch, planter box wood, dark voids) — preserve yellow/chlorotic foliage
         is_mulch_or_wood = (r > g * 1.32) & (r > b + 25) & (hsv[:, :, 2] < 145)
         is_dark_void = (r < 25) & (g < 25) & (b < 25)
 
-        # Foliage & fruit masks
+        # Foliage masks
         green_leaf = cv2.inRange(hsv, (20, 20, 20), (95, 255, 245))
         mildew_mask = cv2.inRange(hsv, (0, 0, 120), (180, 55, 245))
         yellow_mask = cv2.inRange(hsv, (15, 45, 45), (35, 255, 245))
-        fruit_mask = cv2.inRange(hsv, (10, 25, 25), (105, 255, 250))
 
-        # True plant & fruit surface excludes wood, mulch, and dark empty space
-        plant_mask = (green_leaf | mildew_mask | yellow_mask | fruit_mask) & (~is_mulch_or_wood) & (~is_dark_void)
+        # True leaf foliage excludes mulch, dark empty void, and human skin
+        plant_mask = (green_leaf | mildew_mask | yellow_mask) & (~is_mulch_or_wood) & (~is_dark_void) & (~is_skin)
         plant_mask = cv2.morphologyEx(plant_mask.astype(np.uint8) * 255, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
 
         raw_candidates: List[Dict[str, Any]] = []
 
-        # 2. Đốm Quả / Đốm Lá / Hoại Tử (Early Blight / Late Blight / Septoria / Bacterial Spot)
+        # 2. Đốm Lá / Hoại Tử (Early Blight / Late Blight / Septoria / Bacterial Spot)
         # Multi-scale difference of Gaussians + local gradient across fruits and leaves
         blurred = cv2.GaussianBlur(gray, (17, 17), 0)
         diff = cv2.absdiff(gray, blurred)
-        _, thresh_diff = cv2.threshold(diff, 18, 255, cv2.THRESH_BINARY)
-        kernel_diff = cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11))
+        _, thresh_diff = cv2.threshold(diff, 12, 255, cv2.THRESH_BINARY)
+        kernel_diff = cv2.getStructuringElement(cv2.MORPH_RECT, (9, 9))
         thresh_diff = cv2.morphologyEx(thresh_diff, cv2.MORPH_CLOSE, kernel_diff)
 
         cnts_diff, _ = cv2.findContours(thresh_diff, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        min_lesion_area = max(260, int(total_area * 0.0007))
-        max_lesion_area = int(total_area * 0.38)
+        min_lesion_area = max(100, int(total_area * 0.0003))
+        max_lesion_area = int(total_area * 0.40)
 
         # Gán nhãn phù hợp dựa trên ngữ cảnh bệnh học hoặc mô hình phân loại sâu Tầng 1
         if disease_context and disease_context.get("confidence", 0) > 0.35 and "healthy" not in disease_context.get("key", ""):
@@ -852,9 +1217,11 @@ class YoloDiseaseDetector:
             area = cv2.contourArea(c)
             if min_lesion_area < area < max_lesion_area:
                 x, y, bw, bh = cv2.boundingRect(c)
-                if bw >= 18 and bh >= 18:
+                if bw >= 12 and bh >= 12:
+                    if np.mean(is_skin[y:y+bh, x:x+bw]) >= 0.35:
+                        continue
                     box_plant = plant_mask[y:y+bh, x:x+bw]
-                    if np.mean(box_plant > 0) >= 0.40:
+                    if np.mean(box_plant > 0) >= 0.35:
                         crop_b = img_bgr[y:y+bh, x:x+bw]
                         crop_h = hsv[y:y+bh, x:x+bw]
                         if self._is_pathological_lesion(crop_b, crop_h):
@@ -883,16 +1250,18 @@ class YoloDiseaseDetector:
         pustule_clusters = cv2.morphologyEx(white_clean, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (17, 17)))
         total_pustule_pixels = np.count_nonzero(pustule_clusters)
 
-        if total_pustule_pixels >= max(120, int(total_area * 0.0004)):
+        if total_pustule_pixels >= max(60, int(total_area * 0.0002)):
             cnts_pustules, _ = cv2.findContours(pustule_clusters, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             meta_wr = get_disease_metadata("white_rust")
             for c in cnts_pustules:
                 area = cv2.contourArea(c)
-                if 100 < area < total_area * 0.40:
+                if 50 < area < total_area * 0.40:
                     x, y, bw, bh = cv2.boundingRect(c)
-                    if bw >= 12 and bh >= 12:
+                    if bw >= 10 and bh >= 10:
+                        if np.mean(is_skin[y:y+bh, x:x+bw]) >= 0.35:
+                            continue
                         box_plant = plant_mask[y:y+bh, x:x+bw]
-                        if np.mean(box_plant > 0) >= 0.35:
+                        if np.mean(box_plant > 0) >= 0.30:
                             pad = 4
                             conf = min(0.95, round(0.82 + (area / total_area) * 0.35, 2))
                             raw_candidates.append({
@@ -911,14 +1280,17 @@ class YoloDiseaseDetector:
         mildew_clean = cv2.morphologyEx(mildew_clean, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11)))
         total_mildew_pixels = np.count_nonzero(mildew_clean)
 
-        if total_mildew_pixels >= max(2000, int(total_area * 0.004)):
+        if total_mildew_pixels >= max(350, int(total_area * 0.0015)):
             contours_w, _ = cv2.findContours(mildew_clean, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            contours_w = sorted(contours_w, key=cv2.contourArea, reverse=True)[:self.max_det]
             meta_pm = get_disease_metadata("powdery_mildew")
             for c in contours_w:
                 area = cv2.contourArea(c)
-                if 450 < area < total_area * 0.45:
+                if 120 < area < total_area * 0.45:
                     x, y, bw, bh = cv2.boundingRect(c)
-                    if bw >= 20 and bh >= 20:
+                    if bw >= 14 and bh >= 14:
+                        if np.mean(is_skin[y:y+bh, x:x+bw]) >= 0.35:
+                            continue
                         box_plant = plant_mask[y:y+bh, x:x+bw]
                         if np.mean(box_plant > 0) >= 0.45:
                             pad = 3
@@ -943,6 +1315,8 @@ class YoloDiseaseDetector:
             if 65 < area < 3500:
                 x, y, bw, bh = cv2.boundingRect(c)
                 if bw >= 8 and bh >= 8:
+                    if np.mean(is_skin[y:y+bh, x:x+bw]) >= 0.35:
+                        continue
                     aspect = max(bw, bh) / max(1, min(bw, bh))
                     if aspect < 2.5:
                         pad = 8
@@ -1006,6 +1380,8 @@ class YoloDiseaseDetector:
                     if 400 < area < total_area * 0.80:
                         x, y, bw, bh = cv2.boundingRect(c)
                         if bw >= 22 and bh >= 22:
+                            if np.mean(is_skin[y:y+bh, x:x+bw]) >= 0.35:
+                                continue
                             pad = 4
                             conf = min(0.92, round(0.76 + (area / total_area) * 0.30, 2))
                             raw_candidates.append({
@@ -1232,8 +1608,33 @@ class YoloDiseaseDetector:
             # BƯỚC 1: Phân loại bộ phận chính và chạy Tier-1 Deep Learning Classifier
             organ = self.classify_plant_organ(img_bgr)
             classifier_res = self.classifier.classify(img_bgr)
-            if classifier_res.get("available") and classifier_res.get("confidence", 0) > 0.45:
-                organ = classifier_res["predicted_organ"]
+            # Khớp nối Tier-1 Deep Learning Classifier với phân tích thị giác
+            if classifier_res.get("available") and classifier_res.get("confidence", 0) >= 0.40:
+                pred_organ = classifier_res.get("predicted_organ")
+                if pred_organ in ("Quả/Trái", "Quả", "Trái") and organ != "Gốc/Rễ":
+                    organ = "Quả/Trái"
+                elif pred_organ == "Gốc/Rễ" and organ != "Lá":
+                    organ = "Gốc/Rễ"
+                elif pred_organ == "Lá" and organ != "Quả/Trái":
+                    organ = "Lá"
+                elif pred_organ == "Lá" and organ == "Quả/Trái":
+                    # Nếu mô hình chuyên sâu phân loại là Lá (như rau xanh, khoai tây, cà chua ăn lá),
+                    # và ảnh không có quả đỏ, kiểm tra xem có quả thực sự hay là tán rau:
+                    cy1, cy2 = int(0.15 * h), int(0.85 * h)
+                    cx1, cx2 = int(0.20 * w), int(0.80 * w)
+                    c_bgr = img_bgr[cy1:cy2, cx1:cx2]
+                    c_hsv = cv2.cvtColor(c_bgr, cv2.COLOR_BGR2HSV)
+                    c_ycrcb = cv2.cvtColor(c_bgr, cv2.COLOR_BGR2YCrCb)
+                    c_cr, c_cb = c_ycrcb[:, :, 1], c_ycrcb[:, :, 2]
+                    c_r = c_bgr[:, :, 2].astype(np.float32)
+                    c_g = c_bgr[:, :, 1].astype(np.float32)
+                    c_b = c_bgr[:, :, 0].astype(np.float32)
+                    c_is_skin = (c_cr >= 130) & (c_cr <= 178) & (c_cb >= 75) & (c_cb <= 130)
+                    is_red = (((c_hsv[:, :, 0] < 18) | (c_hsv[:, :, 0] > 160)) & (c_hsv[:, :, 1] > 60) & (c_hsv[:, :, 2] > 60)) & (~c_is_skin)
+                    red_ratio = np.count_nonzero(is_red) / float(max(1, (cy2 - cy1) * (cx2 - cx1)))
+                    # Nếu không có quả đỏ và phân loại là lá rau: ưu tiên Lá
+                    if red_ratio < 0.05 and any(k in str(classifier_res.get("top1", {}).get("key", "")) for k in ["la/", "rau/"]):
+                        organ = "Lá"
 
             detections: List[Dict[str, Any]] = []
 
@@ -1273,44 +1674,112 @@ class YoloDiseaseDetector:
                     else:
                         detections = self._suppress_overlapping_boxes(detections + cv_detections)
 
-            # 4. Determine overall finding & primary disease
+                    # Tự động đồng bộ bộ phận cây khi các ổ tổn thương thuộc bệnh học lá
+                    foliar_classes = {"white_rust", "powdery_mildew", "leaf_spot", "insect_damage", "chlorosis"}
+                    if any(d.get("class_name") in foliar_classes for d in detections) and organ in ("Quả/Trái", "Quả", "Trái"):
+                        organ = "Lá"
 
-            if not detections and not (tier1_top1 and tier1_top1["confidence"] > 0.40 and "healthy" not in tier1_top1["key"]):
-                meta_healthy = get_disease_metadata("healthy")
-                primary = {
-                    "class_name": "healthy",
-                    "vietnamese_name": meta_healthy["name"],
-                    "scientific_name": "N/A",
-                    "confidence": 0.95,
-                    "severity": "normal",
-                    "pathogen_type": "Không phát hiện bệnh",
-                    "treatment": meta_healthy["treatment"],
-                    "greenhouse_actions": meta_healthy["greenhouseActions"]
-                }
-                detected = False
-                visual_symptoms = f"Bộ phận {organ} sinh trưởng bình thường, diệp lục đồng đều, không ghi nhận đốm nấm hay tổn thương dịch hại."
+            # 4. Determine overall finding & primary disease
+            diagnosis_status = "confirmed"
+
+            if not detections:
+                # Kiểm tra thực thể diệp lục / mô thực vật khỏe mạnh ở tiền cảnh
+                cy1, cy2 = int(0.15 * h), int(0.85 * h)
+                cx1, cx2 = int(0.20 * w), int(0.80 * w)
+                c_bgr = img_bgr[cy1:cy2, cx1:cx2]
+                c_hsv = cv2.cvtColor(c_bgr, cv2.COLOR_BGR2HSV)
+                c_area = float(max(1, (cy2 - cy1) * (cx2 - cx1)))
+                cb_b, cb_g, cb_r = c_bgr[:, :, 0].astype(np.float32), c_bgr[:, :, 1].astype(np.float32), c_bgr[:, :, 2].astype(np.float32)
+
+                # Mô lá xanh khỏe mạnh đồng đều hoặc vỏ quả tươi sáng
+                is_pure_green = (cb_g > cb_r + 8) & (cb_g > cb_b + 8) & (c_hsv[:, :, 1] > 35) & (c_hsv[:, :, 2] > 40)
+                is_pure_fruit = (
+                    (((c_hsv[:, :, 0] < 18) | (c_hsv[:, :, 0] > 160)) & (c_hsv[:, :, 1] > 80) & (c_hsv[:, :, 2] > 70)) |
+                    ((c_hsv[:, :, 0] >= 20) & (c_hsv[:, :, 0] <= 50) & (c_hsv[:, :, 1] >= 70) & (c_hsv[:, :, 2] >= 80))
+                )
+                healthy_tissue_ratio = np.count_nonzero(is_pure_green | is_pure_fruit) / c_area
+
+                # Dấu hiệu biến màu, úa vàng, thâm đen hoặc bất thường
+                is_abnormal_color = (
+                    ((c_hsv[:, :, 0] >= 14) & (c_hsv[:, :, 0] <= 32) & (c_hsv[:, :, 1] > 40) & (c_hsv[:, :, 2] > 50)) |
+                    (c_hsv[:, :, 2] < 35)
+                )
+                abnormal_ratio = np.count_nonzero(is_abnormal_color) / c_area
+                tier1_top1_conf = tier1_top1["confidence"] if tier1_top1 else 0.0
+
+                is_genuinely_healthy = (healthy_tissue_ratio >= 0.18 and abnormal_ratio < 0.12 and tier1_top1_conf < 0.38)
+
+                if is_genuinely_healthy:
+                    meta_healthy = get_disease_metadata("healthy")
+                    primary = {
+                        "class_name": "healthy",
+                        "vietnamese_name": meta_healthy["name"],
+                        "scientific_name": "N/A",
+                        "confidence": 0.95,
+                        "severity": "normal",
+                        "pathogen_type": "Không phát hiện bệnh",
+                        "treatment": meta_healthy["treatment"],
+                        "greenhouse_actions": meta_healthy["greenhouseActions"]
+                    }
+                    detected = False
+                    diagnosis_status = "confirmed"
+                    visual_symptoms = f"Bộ phận {organ} sinh trưởng bình thường, diệp lục đồng đều, cấu trúc tế bào nguyên vẹn, không ghi nhận đốm nấm hay tổn thương dịch hại."
+                else:
+                    # Ảnh mờ, thiếu sáng, bất thường nhưng không đủ bằng chứng chắc chắn để suy đoán bệnh
+                    top_conf = round(float(tier1_top1_conf), 2) if tier1_top1 else 0.35
+                    primary = {
+                        "class_name": "uncertain",
+                        "vietnamese_name": "Chưa xác định rõ sâu bệnh (Cần cung cấp ảnh rõ nét hơn)",
+                        "scientific_name": "N/A",
+                        "confidence": top_conf,
+                        "severity": "warning",
+                        "pathogen_type": "Chưa xác định - Cần theo dõi thêm",
+                        "treatment": {
+                            "organic": "Vệ sinh sạch bề mặt lá, chụp lại ảnh cận cảnh vùng nghi nhiễm bệnh dưới ánh sáng tự nhiên rõ ràng.",
+                            "chemical": "Không tự ý phun thuốc hóa học bảo vệ thực vật khi chưa xác định chính xác tác nhân gây hại."
+                        },
+                        "greenhouse_actions": "Tiếp tục quan sát tiến triển trong 24-48 giờ tới, kiểm tra cả mặt trên và mặt dưới lá."
+                    }
+                    detected = False
+                    diagnosis_status = "uncertain"
+                    visual_symptoms = f"Ảnh chụp bộ phận {organ} chưa đủ độ sắc nét hoặc dấu hiệu bệnh chưa đủ bằng chứng rõ ràng để đưa ra kết luận chắc chắn. Không tự suy đoán bệnh khi thiếu căn cứ."
             else:
                 detected = True
+                diagnosis_status = "confirmed"
                 sev_order = {"critical": 3, "warning": 2, "normal": 1}
                 detections.sort(key=lambda d: (sev_order.get(d.get("severity", "normal"), 1), d["confidence"]), reverse=True)
 
                 distinct_types = set(d["class_name"] for d in detections)
                 top = detections[0] if detections else None
 
-                if tier1_top1 and (not top or tier1_top1["confidence"] > 0.35):
+                # Chỉ dùng tier1_top1 khi danh mục bộ phận của nó khớp với cơ quan thực vật được xác định:
+                organ_matches_tier1 = (
+                    (organ == "Lá" and any(k in tier1_top1.get("key", "") for k in ["la/", "rau/"])) or
+                    (organ in ("Quả/Trái", "Quả", "Trái") and "qua/" in tier1_top1.get("key", "")) or
+                    (organ == "Gốc/Rễ" and "cu/" in tier1_top1.get("key", ""))
+                ) if tier1_top1 else False
+
+                if tier1_top1 and organ_matches_tier1 and (not top or tier1_top1.get("confidence", 0) > 0.35):
                     disease_title = tier1_top1["name"]
                     pathogen_type = tier1_top1["pathogen_type"]
                     meta = get_disease_metadata(tier1_top1["key"])
                     conf_score = round(float(tier1_top1["confidence"]), 2)
                     sev_level = tier1_top1["severity"]
                     primary_class_name = tier1_top1["key"]
-                else:
+                elif top:
                     meta = get_disease_metadata(top["class_name"])
                     disease_title = top["vietnamese_name"]
                     pathogen_type = meta.get("pathogenType", "Chưa xác định")
                     conf_score = top["confidence"]
                     sev_level = top["severity"]
                     primary_class_name = top["class_name"]
+                else:
+                    meta = {}
+                    disease_title = "Cây trồng có dấu hiệu bất thường"
+                    pathogen_type = "Chưa xác định"
+                    conf_score = 0.80
+                    sev_level = "warning"
+                    primary_class_name = "unknown"
 
                 if organ == "Gốc/Rễ" or "root_rot" in distinct_types or (tier1_top1 and "cu/" in tier1_top1["key"] and tier1_top1.get("confidence", 0) > 0.50):
                     if organ != "Gốc/Rễ":
@@ -1321,6 +1790,46 @@ class YoloDiseaseDetector:
                         disease_title = "Bệnh Thối Rễ / Lở Cổ Rễ (Root Rot / Damping-Off)"
                         pathogen_type = "Nấm đất & Nấm mốc nước (Pythium / Phytophthora / Fusarium)"
                         visual_symptoms = "Vùng cổ rễ và các nhánh rễ bị thâm nâu, đen mục hoại tử, vỏ rễ bong tróc do nấm đất tấn công."
+                elif organ in ("Quả/Trái", "Quả", "Trái") or "blossom_end_rot" in distinct_types or "anthracnose_fruit" in distinct_types or "fruit_borer" in distinct_types or "moc_suong" in distinct_types or (tier1_top1 and "qua/" in str(tier1_top1.get("key", ""))):
+                    if organ not in ("Quả/Trái", "Quả", "Trái"):
+                        organ = "Quả/Trái"
+                    if ("moc_suong" in distinct_types or "late_blight" in distinct_types) and ("fruit_borer" in distinct_types):
+                        disease_title = "Sâu Đục Quả & Mốc Sương Quả Cà Chua"
+                        pathogen_type = "Côn trùng gây hại (Ấu trùng sâu đục quả) & Nấm mốc nước"
+                        visual_symptoms = "Phát hiện phức hợp tổn thương: Quả phía dưới bị ấu trùng sâu đục khoét thủng vỏ kết hợp quả phía trên bị thối nâu mốc sương Phytophthora."
+                        meta = get_disease_metadata("fruit_borer")
+                        primary_class_name = "fruit_borer"
+                        sev_level = "critical"
+                    elif "moc_suong" in distinct_types or "late_blight" in distinct_types or "moc_suong" in str(primary_class_name).lower():
+                        disease_title = "Bệnh Mốc Sương Quả Cà Chua (Late Blight Fruit Rot)"
+                        pathogen_type = "Nấm mốc nước (Phytophthora infestans)"
+                        visual_symptoms = "Vỏ quả xuất hiện các vết hoại tử thâm nâu, da nhờn bóng như dính nước, thối loang rộng bao phủ phần lớn hoặc toàn bộ quả do nấm mốc sương Phytophthora tấn công."
+                        meta = get_disease_metadata("moc_suong")
+                        primary_class_name = "moc_suong"
+                        sev_level = "critical"
+                    elif "fruit_borer" in distinct_types or "borer" in str(primary_class_name).lower():
+                        disease_title = "Sâu Đục Quả Cà Chua (Tomato Fruit Borer - Sâu Đục Lỗ Thủng)"
+                        pathogen_type = "Côn trùng gây hại (Ấu trùng sâu đục quả)"
+                        visual_symptoms = "Vỏ quả xuất hiện các lỗ đục thủng tròn hoặc méo mó ăn sâu vào thịt quả, có phân sâu đùn ra xung quanh miệng lỗ."
+                        meta = get_disease_metadata("fruit_borer")
+                        primary_class_name = "fruit_borer"
+                        sev_level = "critical"
+                    elif "anthracnose" in str(primary_class_name).lower():
+                        disease_title = "Bệnh Thán Thư Quả (Fruit Anthracnose)"
+                        pathogen_type = "Nấm (Colletotrichum spp.)"
+                        visual_symptoms = "Vết thán thư hình tròn, trũng lõm, có các vòng tròn đồng tâm chứa bào tử nấm trên vỏ quả."
+                        meta = get_disease_metadata("anthracnose_fruit")
+                        primary_class_name = "anthracnose_fruit"
+                        sev_level = "critical"
+                    else:
+                        disease_title = "Bệnh Thối Đáy Quả Cà Chua (Blossom End Rot - Thiếu Canxi)"
+                        pathogen_type = "Rối loạn sinh lý (Thiếu Canxi)"
+                        visual_symptoms = "Vùng đáy hoặc hông quả xuất hiện vết hoại tử thâm đen, lõm sâu, có quầng mô hoại tử khô bao quanh do thiếu hụt Canxi cục bộ (Blossom End Rot)."
+                        meta = get_disease_metadata("blossom_end_rot")
+                        primary_class_name = "blossom_end_rot"
+                        sev_level = "critical"
+                    if top and top.get("confidence"):
+                        conf_score = top["confidence"]
                 elif "powdery_mildew" in distinct_types and "insect_damage" in distinct_types:
                     disease_title = "Phức Hợp Bệnh Phấn Trắng & Tổn Thương Do Bọ Cắn"
                     pathogen_type = "Phức hợp Nấm & Côn trùng gây hại"
@@ -1381,9 +1890,10 @@ class YoloDiseaseDetector:
                 "produce_type": crop_identified,
                 "plant_part": organ,
                 "plant_part_detected": organ,
+                "diagnosis_status": diagnosis_status,
                 "visual_symptoms": visual_symptoms,
                 "diagnosis_name": primary["vietnamese_name"],
-                "is_healthy": not detected,
+                "is_healthy": (not detected and diagnosis_status == "confirmed"),
                 "detections": standard_detections,
                 "detected": detected,
                 "backend": self.backend,
