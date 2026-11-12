@@ -14,7 +14,7 @@ class BedCropCycleInfo(EmbeddedDocument):
 class Bed(Document):
     meta = {
         'collection': 'beds',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'cage',
@@ -79,7 +79,7 @@ class Bed(Document):
 class GreenhouseCage(Document):
     meta = {
         'collection': 'greenhousecages',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'greenhouse',
@@ -102,11 +102,12 @@ class GreenhouseCage(Document):
 class Greenhouse(Document):
     meta = {
         'collection': 'greenhouses',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'name',
             'operator',
+            '-createdAt',
         ]
     }
 

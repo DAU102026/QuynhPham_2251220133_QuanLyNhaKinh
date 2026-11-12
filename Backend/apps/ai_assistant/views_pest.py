@@ -48,9 +48,10 @@ def pest_list(request):
             qs = PestObservation.objects(**filter_dict).order_by('-detectedDate')
 
         total_count = qs.count()
-        page = int(query.get('page', 1))
-        limit = int(query.get('limit', 20))
+        page = max(1, int(query.get('page', 1)))
+        limit = max(1, min(100, int(query.get('limit', 20))))
         offset = (page - 1) * limit
+        total_pages = max(1, (total_count + limit - 1) // limit) if limit > 0 else 1
 
         pests = qs.skip(offset).limit(limit)
         data = [mongo_to_dict(p) for p in pests]
@@ -58,7 +59,11 @@ def pest_list(request):
         return Response({
             "success": True,
             "data": data,
-            "totalCount": total_count
+            "totalCount": total_count,
+            "total": total_count,
+            "totalPages": total_pages,
+            "page": page,
+            "limit": limit
         })
 
     # POST: Ghi nhận sâu bệnh hại mới (yêu cầu Staff trở lên)

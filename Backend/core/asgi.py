@@ -41,3 +41,13 @@ set_sio_instance(sio)
 # Khởi chạy CareScheduler
 from apps.tasks.care_scheduler import start_care_scheduler
 start_care_scheduler()
+
+# Warm-up trước AI detector singleton trong background để tránh trễ lần gọi đầu
+try:
+    import threading
+    def _warmup_ai():
+        from common.yolo_detector import get_yolo_detector
+        get_yolo_detector()
+    threading.Thread(target=_warmup_ai, daemon=True).start()
+except Exception:
+    pass

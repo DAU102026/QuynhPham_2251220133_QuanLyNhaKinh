@@ -123,6 +123,8 @@ def sensor_list(request):
 
     # Tự động kích hoạt cảnh báo nếu vượt ngưỡng an toàn
     alert_created = None
+    hum_alert = None
+    soil_alert = None
     loc_parts = [gh.name]
     if cage_obj:
         loc_parts.append(cage_obj.name)

@@ -7,8 +7,17 @@ from mongoengine import (
 class PestObservation(Document):
     meta = {
         'collection': 'pestobservations',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
+        'indexes': [
+            'cropCycle',
+            'greenhouse',
+            'bed',
+            'pestType',
+            'severity',
+            '-detectedDate',
+            '-createdAt',
+        ]
     }
 
     cropCycle = ReferenceField('CropCycle', default=None)

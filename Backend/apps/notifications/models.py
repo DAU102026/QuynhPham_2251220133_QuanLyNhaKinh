@@ -9,7 +9,7 @@ from common.enums import NotificationType, NotificationSeverity
 class Notification(Document):
     meta = {
         'collection': 'notifications',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'userId',
