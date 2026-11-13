@@ -48,4 +48,19 @@ yarn-debug.log*
 yarn-error.log*
 dist/
 dist-ssr/
+
+# SQLite
+*.sqlite3
+db.sqlite3
+
 *.local
+
+# Local scripts & Docker helpers
+/rebuild_docker.bat
+rebuild_docker.bat
+
+# Datasets with long paths
+dataset/
+**/dataset/**
+
+

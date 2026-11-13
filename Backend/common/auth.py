@@ -16,7 +16,7 @@ except ImportError:
     pass
 
 load_dotenv()
-JWT_SECRET = os.getenv("JWT_SECRET", "Abcd1234")
+JWT_SECRET = os.getenv("JWT_SECRET") or os.getenv("DJANGO_SECRET_KEY") or "Abcd1234"
 JWT_ALGORITHM = "HS256"
 
 def generate_access_token(user: User, expires_in_days: int = 1) -> str:

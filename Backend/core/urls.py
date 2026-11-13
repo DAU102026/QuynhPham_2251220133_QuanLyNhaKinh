@@ -38,8 +38,12 @@ def upload_image_endpoint(request):
     })
 
 urlpatterns = [
-    # Health check
+    # Health check endpoints (hỗ trợ đánh thức Render Free Tier từ Frontend)
     path('', health_check, name='health_check'),
+    path('health', health_check, name='health_check_raw'),
+    path('health/', health_check, name='health_check_raw_slash'),
+    path('api/health', health_check, name='health_check_api'),
+    path('api/health/', health_check, name='health_check_api_slash'),
 
     # File Upload
     path('api/upload', upload_image_endpoint, name='upload_image'),
@@ -49,9 +53,8 @@ urlpatterns = [
     path('api/user/', include('apps.users.urls')),
     path('api/auth/', include('apps.users.urls')),
 
-    # Infrastructure: Greenhouse, Cage, Bed
+    # Infrastructure: Greenhouse, Bed
     path('api/greenhouse/', include('apps.greenhouses.urls')),
-    path('api/greenhousecage/', include('apps.greenhouses.urls_cage')),
     path('api/bed/', include('apps.greenhouses.urls_bed')),
 
     # Cultivation: Crop, SeedBatch, CropCycle, CareTask
@@ -73,7 +76,9 @@ urlpatterns = [
 
     # Environment & Alerts
     path('api/sensor/', include('apps.environment.urls_sensor')),
+    path('api/sensors/', include('apps.environment.urls_sensor')),
     path('api/alert/', include('apps.environment.urls_alert')),
+    path('api/alerts/', include('apps.environment.urls_alert')),
 
     # Pest Management & Diagnosis
     path('api/pest/', include('apps.ai_assistant.urls_pest')),
@@ -89,6 +94,8 @@ urlpatterns = [
 
     # AI Chatbot Farm Copilot
     path('api/chatbot/', include('apps.ai_assistant.urls')),
+    path('api/ai/copilot/', include('apps.ai_assistant.urls')),
+    path('api/ai/copilot', include('apps.ai_assistant.urls')),
 
     # AI Training & Model Management (Admin Only)
     path('api/ai/train/', include('apps.ai_assistant.urls_training')),

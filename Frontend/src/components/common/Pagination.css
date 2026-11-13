@@ -1,0 +1,94 @@
+.app-pagination-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 13px 18px;
+  margin-top: 18px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.app-pagination-info {
+  font-size: 13.5px;
+  color: #475569;
+}
+
+.app-pagination-info strong {
+  color: #0f172a;
+}
+
+.app-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.app-page-numbers {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.app-page-ellipsis {
+  padding: 0 6px;
+  color: #94a3b8;
+  font-weight: 600;
+  user-select: none;
+}
+
+.app-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.app-page-btn:hover:not(:disabled) {
+  border-color: #10b981;
+  color: #059669;
+  background: #ecfdf5;
+}
+
+.app-page-btn.active {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: #059669;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.3);
+}
+
+.app-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: #e2e8f0;
+}
+
+.app-page-nav {
+  padding: 0 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .app-pagination-container {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .app-pagination-controls {
+    justify-content: center;
+  }
+}

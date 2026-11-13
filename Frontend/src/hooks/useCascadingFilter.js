@@ -16,7 +16,6 @@ export const getRefId = (ref) => {
  */
 export default function useCascadingFilter({
   greenhouses = [],
-  cages = [],
   beds = [],
   cropCycles = [],
   crops = [],
@@ -25,7 +24,6 @@ export default function useCascadingFilter({
 }) {
   const {
     greenhouseId = "all",
-    cageId = "all",
     bedId = "all",
     cropCycleId = "all",
     cropName = "all",
@@ -47,43 +45,27 @@ export default function useCascadingFilter({
   );
 
   /**
-   * 1. DANH SÁCH LỒNG KÍNH / PHÂN KHU HỢP LỆ (Lọc theo Nhà kính)
-   */
-  const availableCages = useMemo(() => {
-    if (!greenhouseId || greenhouseId === "all") {
-      return cages;
-    }
-    return cages.filter((c) => getRefId(c.greenhouse) === String(greenhouseId));
-  }, [cages, greenhouseId]);
-
-  /**
-   * 2. DANH SÁCH LUỐNG HỢP LỆ (Lọc theo Lồng màng hoặc Nhà kính)
+   * 1. DANH SÁCH LUỐNG HỢP LỆ (Lọc theo Nhà kính)
    */
   const availableBeds = useMemo(() => {
-    if (cageId && cageId !== "all") {
-      return beds.filter((b) => getRefId(b.cage) === String(cageId));
-    }
     if (greenhouseId && greenhouseId !== "all") {
       return beds.filter((b) => getRefId(b.greenhouse) === String(greenhouseId));
     }
     return beds;
-  }, [beds, cageId, greenhouseId]);
+  }, [beds, greenhouseId]);
 
   /**
-   * 3. DANH SÁCH VỤ MÙA HỢP LỆ (Lọc theo Luống / Lồng / Nhà kính)
+   * 2. DANH SÁCH VỤ MÙA HỢP LỆ (Lọc theo Luống / Nhà kính)
    */
   const availableCropCycles = useMemo(() => {
     if (bedId && bedId !== "all") {
       return cropCycles.filter((c) => getRefId(c.bed) === String(bedId));
     }
-    if (cageId && cageId !== "all") {
-      return cropCycles.filter((c) => getRefId(c.cage) === String(cageId));
-    }
     if (greenhouseId && greenhouseId !== "all") {
       return cropCycles.filter((c) => getRefId(c.greenhouse) === String(greenhouseId));
     }
     return cropCycles;
-  }, [cropCycles, bedId, cageId, greenhouseId]);
+  }, [cropCycles, bedId, greenhouseId]);
 
   /**
    * 4. DANH SÁCH CÂY TRỒNG HỢP LỆ (Lọc theo Vụ trồng hoặc Nhà kính / Luống)
@@ -168,17 +150,6 @@ export default function useCascadingFilter({
       };
 
       if (newGhId !== "all") {
-        // Kiểm tra Lồng màng
-        const validCages = cages.filter(
-          (c) => getRefId(c.greenhouse) === String(newGhId)
-        );
-        if (
-          filters.cageId !== "all" &&
-          !validCages.some((c) => String(c._id || c.id) === String(filters.cageId))
-        ) {
-          nextFilters.cageId = "all";
-        }
-
         // Kiểm tra Luống
         const validBeds = beds.filter(
           (b) => getRefId(b.greenhouse) === String(newGhId)
@@ -229,47 +200,11 @@ export default function useCascadingFilter({
 
       onChange(nextFilters);
     },
-    [filters, cages, beds, cropCycles, onChange, getCropName]
+    [filters, beds, cropCycles, onChange, getCropName]
   );
 
   /**
-   * HANDLER: Thay đổi Lồng kính (Auto-sync Nhà kính + Downstream Reset Luống)
-   */
-  const handleCageChange = useCallback(
-    (newCageId) => {
-      const nextFilters = {
-        ...filters,
-        cageId: newCageId,
-      };
-
-      if (newCageId !== "all") {
-        const foundCage = cages.find(
-          (c) => String(c._id || c.id) === String(newCageId)
-        );
-        if (foundCage) {
-          const ghId = getRefId(foundCage.greenhouse);
-          if (ghId) nextFilters.greenhouseId = ghId;
-        }
-
-        // Kiểm tra Luống có thuộc Lồng này không
-        const validBeds = beds.filter(
-          (b) => getRefId(b.cage) === String(newCageId)
-        );
-        if (
-          filters.bedId !== "all" &&
-          !validBeds.some((b) => String(b._id || b.id) === String(filters.bedId))
-        ) {
-          nextFilters.bedId = "all";
-        }
-      }
-
-      onChange(nextFilters);
-    },
-    [filters, cages, beds, onChange]
-  );
-
-  /**
-   * HANDLER: Thay đổi Luống (Auto-sync Lồng màng & Nhà kính)
+   * HANDLER: Thay đổi Luống (Auto-sync Nhà kính)
    */
   const handleBedChange = useCallback(
     (newBedId) => {
@@ -284,9 +219,7 @@ export default function useCascadingFilter({
         );
         if (foundBed) {
           const ghId = getRefId(foundBed.greenhouse);
-          const cId = getRefId(foundBed.cage);
           if (ghId) nextFilters.greenhouseId = ghId;
-          if (cId) nextFilters.cageId = cId;
         }
       }
 
@@ -296,7 +229,7 @@ export default function useCascadingFilter({
   );
 
   /**
-   * HANDLER: Thay đổi Vụ trồng (Auto-sync Nhà kính, Lồng, Luống & Cây trồng)
+   * HANDLER: Thay đổi Vụ trồng (Auto-sync Nhà kính, Luống & Cây trồng)
    */
   const handleCropCycleChange = useCallback(
     (newCycleId) => {
@@ -311,10 +244,8 @@ export default function useCascadingFilter({
         );
         if (foundCycle) {
           const ghId = getRefId(foundCycle.greenhouse);
-          const cId = getRefId(foundCycle.cage);
           const bId = getRefId(foundCycle.bed);
           if (ghId) nextFilters.greenhouseId = ghId;
-          if (cId) nextFilters.cageId = cId;
           if (bId) nextFilters.bedId = bId;
 
           const cName = getCropName(foundCycle.crop);
@@ -347,7 +278,6 @@ export default function useCascadingFilter({
     onChange({
       ...filters,
       greenhouseId: "all",
-      cageId: "all",
       bedId: "all",
       cropCycleId: "all",
       cropName: "all",
@@ -369,15 +299,6 @@ export default function useCascadingFilter({
         key: "greenhouseId",
         label: gh?.name ? `🏛️ ${gh.name}` : `🏛️ Nhà kính`,
         onRemove: () => handleGreenhouseChange("all"),
-      });
-    }
-
-    if (cageId && cageId !== "all") {
-      const cage = cages.find((c) => String(c._id || c.id) === String(cageId));
-      crumbs.push({
-        key: "cageId",
-        label: cage?.name ? `📦 ${cage.name}` : `📦 Lồng kính`,
-        onRemove: () => handleCageChange("all"),
       });
     }
 
@@ -412,28 +333,23 @@ export default function useCascadingFilter({
     return crumbs;
   }, [
     greenhouseId,
-    cageId,
     bedId,
     cropCycleId,
     cropName,
     greenhouses,
-    cages,
     beds,
     cropCycles,
     handleGreenhouseChange,
-    handleCageChange,
     handleBedChange,
     handleCropCycleChange,
     handleCropChange,
   ]);
 
   return {
-    availableCages,
     availableBeds,
     availableCropCycles,
     availableCrops,
     handleGreenhouseChange,
-    handleCageChange,
     handleBedChange,
     handleCropCycleChange,
     handleCropChange,

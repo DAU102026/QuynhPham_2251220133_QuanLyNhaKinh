@@ -34,6 +34,21 @@ if __name__ == "__main__":
         print(f"⚠️ Cổng {port} đã có máy chủ khác đang chạy! Vui lòng tắt tiến trình cũ trước khi khởi chạy lại.")
         sys.exit(1)
 
+    # Đảm bảo tài khoản admin luôn sẵn sàng
+    try:
+        from init_db_admin import main as run_init_admin
+        run_init_admin()
+    except Exception as e:
+        print(f"[Django Smart Farm] Cảnh báo khởi tạo admin: {e}")
+
+    # Tự động kiểm tra và đồng bộ dữ liệu mẫu an toàn (Idempotent Auto-Seed)
+    try:
+        from scripts.import_seed_data import seed_database
+        seed_database()
+        print("[Seed] Đã kiểm tra và đồng bộ dữ liệu mẫu thành công")
+    except Exception as e:
+        print(f"[Django Smart Farm] Cảnh báo nạp seed data: {e}")
+
     print(f"[Django Smart Farm] Khởi chạy Server ASGI (HTTP + WebSockets) trên cổng: {port}")
     uvicorn.run(
         "core.asgi:application",

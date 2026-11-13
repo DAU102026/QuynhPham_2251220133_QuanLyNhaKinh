@@ -38,7 +38,6 @@ class Notification(Document):
     readBy = ListField(ReferenceField('User'), default=list)
     userId = ReferenceField('User', default=None)
     greenhouseId = ReferenceField('Greenhouse', default=None)
-    cageId = ReferenceField('GreenhouseCage', default=None)
     bedId = ReferenceField('Bed', default=None)
     taskType = StringField(default=None)
 

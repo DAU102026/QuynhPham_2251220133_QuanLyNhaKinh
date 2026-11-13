@@ -76,7 +76,6 @@ export default function HomePage() {
   // Metrics KPI
   const [metrics, setMetrics] = useState({
     greenhouses: 0,
-    cages: 0,
     beds: 0,
     activeCycles: 0,
     activeAlerts: 0,
@@ -98,7 +97,6 @@ export default function HomePage() {
       const isSilent = !isInitial;
       const [
         ghRes,
-        cageRes,
         bedRes,
         cycleRes,
         alertRes,
@@ -107,7 +105,6 @@ export default function HomePage() {
         careRes,
       ] = await Promise.all([
         api.get("/greenhouse", { silent: isSilent }),
-        api.get("/greenhousecage?limit=1", { silent: isSilent }),
         api.get("/bed?limit=1", { silent: isSilent }),
         api.get("/crop-cycle?status=ACTIVE&limit=4", { silent: isSilent }),
         api.get("/alert?status=active&limit=4", { silent: isSilent }),
@@ -118,7 +115,6 @@ export default function HomePage() {
 
       setMetrics({
         greenhouses: ghRes.data?.data?.length ?? 0,
-        cages: cageRes.data?.totalCount ?? cageRes.data?.data?.length ?? 0,
         beds: bedRes.data?.totalCount ?? bedRes.data?.data?.length ?? 0,
         activeCycles: cycleRes.data?.totalCount ?? cycleRes.data?.data?.length ?? 0,
         activeAlerts: alertRes.data?.unreadCount ?? alertRes.data?.data?.length ?? 0,
@@ -239,7 +235,7 @@ export default function HomePage() {
             <span className="home-kpi-label">Hạ tầng canh tác</span>
             <span className="home-kpi-value">{metrics.greenhouses}</span>
             <span className="home-kpi-sub">
-              {metrics.cages} lồng · {metrics.beds} luống
+              {metrics.beds} luống canh tác
             </span>
           </div>
         </Link>
@@ -570,7 +566,7 @@ export default function HomePage() {
             </div>
             <div className="home-wf-body">
               <h4>Cơ sở Nhà kính & Luống</h4>
-              <p>Quy hoạch lồng kính, luống vi sinh thông minh và phân bổ không gian trồng trọt.</p>
+              <p>Quy hoạch nhà kính, luống vi sinh thông minh và phân bổ không gian trồng trọt.</p>
             </div>
             <div className="home-wf-footer">
               <span>Quản trị nhà kính</span>

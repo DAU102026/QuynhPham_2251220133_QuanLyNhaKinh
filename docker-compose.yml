@@ -1,0 +1,45 @@
+name: quynhpham_2251220133_quanlynhakinh
+
+services:
+  # ==========================================
+  # Dịch vụ 1: Backend Django ASGI + AI Service
+  # ==========================================
+  backend:
+    image: quynhpnn/qlnk-backend:latest
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: qlnk-backend
+    restart: unless-stopped
+    ports:
+      - "8020:8020"
+    env_file:
+      - ./Backend/.env
+    environment:
+      - PORT=8020
+      - DEBUG=True
+      - AUTO_SEED=true
+    networks:
+      - qlnk_net
+
+  # ==========================================
+  # Dịch vụ 2: Frontend React (Nginx Web Server)
+  # ==========================================
+  frontend:
+    image: quynhpnn/qlnk-frontend:latest
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    container_name: qlnk-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - qlnk_net
+
+# Mạng ảo cách ly giúp Frontend và Backend giao tiếp nội bộ qua tên dịch vụ
+networks:
+  qlnk_net:
+    driver: bridge

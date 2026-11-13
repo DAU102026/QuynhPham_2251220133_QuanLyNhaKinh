@@ -205,7 +205,7 @@ def mongo_to_dict(doc, max_depth=1, current_depth=0, seen=None):
     # Bổ sung thông tin tiện ích trực tiếp cho BedAllocation (sử dụng cache bộ nhớ, không query DB)
     if doc_class_name == 'BedAllocation':
         try:
-            from apps.greenhouses.models import Bed, GreenhouseCage, Greenhouse
+            from apps.greenhouses.models import Bed, Greenhouse
             raw_bed = doc._data.get('bed')
             bed_obj = _get_referenced_doc(Bed, raw_bed)
             if bed_obj:
@@ -215,15 +215,6 @@ def mongo_to_dict(doc, max_depth=1, current_depth=0, seen=None):
             else:
                 raw_b_id = raw_bed.id if hasattr(raw_bed, 'id') else raw_bed
                 data['bedId'] = str(raw_b_id) if raw_b_id else ''
-
-            raw_cage = doc._data.get('cage')
-            cage_obj = _get_referenced_doc(GreenhouseCage, raw_cage)
-            if cage_obj:
-                data['cageId'] = str(cage_obj.id)
-                data['cageName'] = getattr(cage_obj, 'name', '')
-            else:
-                raw_c_id = raw_cage.id if hasattr(raw_cage, 'id') else raw_cage
-                data['cageId'] = str(raw_c_id) if raw_c_id else ''
 
             raw_gh = doc._data.get('greenhouse')
             gh_obj = _get_referenced_doc(Greenhouse, raw_gh)

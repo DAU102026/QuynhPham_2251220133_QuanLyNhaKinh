@@ -46,6 +46,73 @@ def is_port_in_use(port: int, host: str = "127.0.0.1") -> bool:
         return sock.connect_ex((host, port)) == 0
 
 
+def free_port(port: int, service_name: str, force: bool = False) -> bool:
+    """Tự động kiểm tra và giải phóng cổng bị chiếm bởi Docker container hoặc tiến trình cũ."""
+    if not is_port_in_use(port):
+        return True
+
+    # 1. Kiểm tra xem cổng có bị chiếm bởi Docker container hay không
+    try:
+        res = subprocess.run(
+            ["docker", "ps", "--filter", f"publish={port}", "--format", "{{.Names}}"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            container_name = res.stdout.strip().split("\n")[0]
+            print(f"\n⚠️  Cổng {port} ({service_name}) đang được sử dụng bởi Docker container '{container_name}'.")
+            if not force:
+                print(f"   👉 Nếu muốn sử dụng bản Docker đang chạy: hãy mở trình duyệt vào http://localhost:3000")
+                choice = input(f"   👉 Bạn có muốn DỪNG container '{container_name}' để chạy mã nguồn trực tiếp? (y/n) [y]: ").strip().lower()
+                if choice and choice not in ["y", "yes"]:
+                    print("   ❌ Đã hủy khởi động. Tiến trình cũ vẫn đang chạy.")
+                    return False
+
+            print(f"⏳ Đang dừng Docker container '{container_name}'...")
+            subprocess.run(["docker", "stop", container_name], capture_output=True, timeout=12)
+            time.sleep(1.5)
+            if not is_port_in_use(port):
+                print(f"✅ Đã giải phóng cổng {port} thành công.")
+                return True
+    except Exception:
+        pass
+
+    # 2. Kiểm tra tiến trình Windows thông thường chiếm cổng
+    if os.name == "nt":
+        try:
+            res = subprocess.run(
+                ["netstat", "-ano", "-p", "tcp"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            for line in res.stdout.splitlines():
+                if f":{port} " in line and "LISTENING" in line:
+                    parts = line.strip().split()
+                    pid = parts[-1]
+                    print(f"\n⚠️  Cổng {port} ({service_name}) đang bị chiếm bởi tiến trình Windows (PID: {pid}).")
+                    if not force:
+                        choice = input(f"   👉 Bạn có muốn TẮT tiến trình PID {pid} để chạy lại? (y/n) [y]: ").strip().lower()
+                        if choice and choice not in ["y", "yes"]:
+                            print("   ❌ Đã hủy khởi động.")
+                            return False
+
+                    print(f"⏳ Đang tắt tiến trình PID {pid}...")
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", pid], capture_output=True)
+                    time.sleep(1)
+                    if not is_port_in_use(port):
+                        print(f"✅ Đã giải phóng cổng {port} thành công.")
+                        return True
+        except Exception:
+            pass
+
+    if is_port_in_use(port):
+        print(f"❌ Cổng {port} ({service_name}) vẫn đang bận. Vui lòng tắt thủ công.")
+        return False
+    return True
+
+
 def stream_output(proc: subprocess.Popen, prefix: str) -> None:
     if not proc.stdout:
         return
@@ -107,6 +174,7 @@ def main() -> int:
     parser.add_argument("--seed", action="store_true", help="Nạp toàn bộ dữ liệu mẫu (Seed Data) chuẩn vào MongoDB")
     parser.add_argument("--with-mcp", action="store_true", help="Chạy kèm MCP Pest Detector Server ở chế độ nền")
     parser.add_argument("--mcp-cli", action="store_true", help="Mở Menu CLI kiểm thử mcp_pest_detector")
+    parser.add_argument("--force", "-f", action="store_true", help="Tự động giải phóng cổng 8020/3000 nếu đang bị chiếm")
     parser.add_argument("--no-browser", action="store_true", help="Không tự động mở trình duyệt")
     args = parser.parse_args()
 
@@ -121,12 +189,10 @@ def main() -> int:
         print("❌ Không tìm thấy 'npm'. Vui lòng cài đặt Node.js trước.")
         return 1
 
-    if is_port_in_use(BACKEND_PORT):
-        print(f"⚠️ Cổng {BACKEND_PORT} (Backend) đang được sử dụng. Vui lòng tắt tiến trình cũ trước khi chạy lại.")
+    if not free_port(BACKEND_PORT, "Backend", force=args.force):
         return 1
 
-    if is_port_in_use(FRONTEND_PORT):
-        print(f"⚠️ Cổng {FRONTEND_PORT} (Frontend) đang được sử dụng. Vui lòng tắt tiến trình cũ trước khi chạy lại.")
+    if not free_port(FRONTEND_PORT, "Frontend", force=args.force):
         return 1
 
     env = os.environ.copy()

@@ -3,6 +3,7 @@ import React from "react";
 /**
  * ErrorBoundary - Bắt mọi lỗi render của React và hiển thị card báo lỗi thân thiện,
  * tuyệt đối ngăn chặn hiện tượng White Screen of Death (màn hình trắng xóa).
+ * Tự động phát hiện lỗi tải module chunk cũ sau khi deploy và tự động reload trang.
  */
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -17,6 +18,23 @@ export default class ErrorBoundary extends React.Component {
   componentDidCatch(error, errorInfo) {
     console.error("[REACT ERROR BOUNDARY CAUGHT ERROR]:", error, errorInfo);
     this.setState({ errorInfo });
+
+    // Kiểm tra nếu lỗi do phiên bản chunk JS/CSS cũ sau khi deploy
+    const errorMsg = String(error?.message || error || "");
+    const isChunkError =
+      errorMsg.includes("Failed to fetch dynamically imported module") ||
+      errorMsg.includes("Importing a module script failed") ||
+      errorMsg.includes("error loading dynamically imported module") ||
+      errorMsg.includes("Unable to preload CSS");
+
+    if (isChunkError) {
+      const reloadKey = "chunk_reload_lock";
+      if (!sessionStorage.getItem(reloadKey)) {
+        sessionStorage.setItem(reloadKey, "true");
+        console.warn("[ErrorBoundary] Phát hiện module chunk cũ sau deploy, tự động reload trang ngay...");
+        window.location.reload();
+      }
+    }
   }
 
   handleReset = () => {
@@ -26,35 +44,59 @@ export default class ErrorBoundary extends React.Component {
     }
   };
 
+  handleHardReload = () => {
+    sessionStorage.removeItem("chunk_reload_lock");
+    window.location.reload();
+  };
+
   render() {
     if (this.state.hasError) {
       if (this.props.fallback) {
         return this.props.fallback({ error: this.state.error, reset: this.handleReset });
       }
 
+      const errorMsg = String(this.state.error?.message || this.state.error || "");
+      const isChunkError =
+        errorMsg.includes("Failed to fetch dynamically imported module") ||
+        errorMsg.includes("Importing a module script failed") ||
+        errorMsg.includes("error loading dynamically imported module");
+
       return (
         <div
           style={{
             padding: "24px 30px",
-            background: "#fef2f2",
-            border: "2px solid #fecaca",
+            background: isChunkError ? "#eff6ff" : "#fef2f2",
+            border: isChunkError ? "2px solid #bfdbfe" : "2px solid #fecaca",
             borderRadius: "14px",
             margin: "24px auto",
             maxWidth: "850px",
-            color: "#991b1b",
-            boxShadow: "0 10px 25px rgba(239, 68, 68, 0.1)",
+            color: isChunkError ? "#1e40af" : "#991b1b",
+            boxShadow: isChunkError
+              ? "0 10px 25px rgba(59, 130, 246, 0.1)"
+              : "0 10px 25px rgba(239, 68, 68, 0.1)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
-            <span style={{ fontSize: "26px" }}>⚠️</span>
+            <span style={{ fontSize: "26px" }}>{isChunkError ? "🚀" : "⚠️"}</span>
             <h3 style={{ margin: 0, fontSize: "18px", fontWeight: "700" }}>
-              {this.props.title || "Đã xảy ra lỗi khi hiển thị phân hệ báo cáo"}
+              {isChunkError
+                ? "Đã có bản cập nhật hệ thống mới!"
+                : this.props.title || "Lỗi hiển thị trang phân hệ quản trị"}
             </h3>
           </div>
-          <p style={{ margin: "0 0 12px 0", fontSize: "14px", color: "#b91c1c", fontWeight: "600" }}>
-            {String(this.state.error?.message || this.state.error)}
+          <p
+            style={{
+              margin: "0 0 12px 0",
+              fontSize: "14px",
+              color: isChunkError ? "#1d4ed8" : "#b91c1c",
+              fontWeight: "600",
+            }}
+          >
+            {isChunkError
+              ? "Hệ thống vừa phát hành phiên bản mới. Trình duyệt đang giữ bộ nhớ đệm cũ. Vui lòng bấm 'Cập nhật trang web' bên dưới."
+              : errorMsg}
           </p>
-          {this.state.error?.stack && (
+          {!isChunkError && this.state.error?.stack && (
             <pre
               style={{
                 background: "#ffffff",
@@ -74,36 +116,39 @@ export default class ErrorBoundary extends React.Component {
           <div style={{ marginTop: "16px", display: "flex", gap: "12px" }}>
             <button
               type="button"
-              onClick={this.handleReset}
+              onClick={this.handleHardReload}
               style={{
-                padding: "10px 18px",
-                background: "#dc2626",
+                padding: "10px 20px",
+                background: isChunkError ? "#2563eb" : "#dc2626",
                 color: "#ffffff",
                 border: "none",
                 borderRadius: "8px",
                 fontWeight: "700",
                 fontSize: "13px",
                 cursor: "pointer",
+                boxShadow: "0 2px 4px rgba(0,0,0,0.1)",
               }}
             >
-              🔄 Thử lại
+              🔄 {isChunkError ? "Cập nhật trang web" : "Tải lại trang web"}
             </button>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              style={{
-                padding: "10px 18px",
-                background: "#ffffff",
-                color: "#475569",
-                border: "1px solid #cbd5e1",
-                borderRadius: "8px",
-                fontWeight: "600",
-                fontSize: "13px",
-                cursor: "pointer",
-              }}
-            >
-              Tải lại trang web
-            </button>
+            {!isChunkError && (
+              <button
+                type="button"
+                onClick={this.handleReset}
+                style={{
+                  padding: "10px 18px",
+                  background: "#ffffff",
+                  color: "#475569",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: "8px",
+                  fontWeight: "600",
+                  fontSize: "13px",
+                  cursor: "pointer",
+                }}
+              >
+                Thử lại
+              </button>
+            )}
           </div>
         </div>
       );

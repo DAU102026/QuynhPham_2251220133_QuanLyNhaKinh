@@ -16,13 +16,22 @@ except Exception:
 load_dotenv()
 logger = logging.getLogger(__name__)
 
+DEFAULT_MONGO_URI = "mongodb+srv://phamnguyennhuquynh15_db_user:vKm8wVmh3jT2D3bo@cluster2.d8vpmke.mongodb.net/"
+DEFAULT_DB_NAME = "admins"
+
 def init_mongo_connection():
     """
     Kết nối tới MongoDB Atlas sử dụng MongoEngine
-    Đảm bảo kết nối đồng nhất với database 'test' của Mongoose Node.js
+    Hỗ trợ đồng thời cả MONGODB_URI, MONGODB_URL và DATABASE_URL từ biến môi trường
+    Có fallback cố định về MongoDB Atlas Cloud cluster để không bao giờ bị mất dữ liệu khi restart trên Render.
     """
-    mongodb_url = os.getenv("MONGODB_URL", "mongodb://localhost:27017/test")
-    db_name = os.getenv("MONGODB_DB", "test")
+    mongodb_url = (
+        os.getenv("MONGODB_URI") or 
+        os.getenv("MONGODB_URL") or 
+        os.getenv("DATABASE_URL") or 
+        DEFAULT_MONGO_URI
+    )
+    db_name = os.getenv("MONGODB_DB") or DEFAULT_DB_NAME
     
     try:
         connection = connect(
@@ -41,7 +50,7 @@ def init_mongo_connection():
         # Tự động nạp toàn bộ Document models vào MongoEngine Registry
         # để giải quyết triệt để lỗi NotRegistered khi giải mã ReferenceField
         from apps.users.models import User
-        from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
+        from apps.greenhouses.models import Greenhouse, Bed
         from apps.cultivation.models import Vegetable, SeedBatch, CropCycle, CareTask
         from apps.products.models import Product, Category
         from apps.environment.models import SensorReading, Alert
@@ -57,14 +66,14 @@ def ensure_database_indexes():
     """Tự động kiểm tra và khởi tạo các Index hiệu năng cao trên MongoDB Atlas"""
     try:
         from apps.users.models import User
-        from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
+        from apps.greenhouses.models import Greenhouse, Bed
         from apps.cultivation.models import Vegetable, SeedBatch, CropCycle, CareTask
         from apps.products.models import Product, Category
         from apps.environment.models import SensorReading, Alert
         from apps.notifications.models import Notification
 
         models = [
-            User, Greenhouse, GreenhouseCage, Bed,
+            User, Greenhouse, Bed,
             Vegetable, SeedBatch, CropCycle, CareTask,
             Product, Category, SensorReading, Alert, Notification
         ]

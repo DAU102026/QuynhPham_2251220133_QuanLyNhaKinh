@@ -7,7 +7,6 @@ export default function CascadingFilterBar({
   options = {},
   cascadeState = {},
   showGreenhouse = true,
-  showCage = false,
   showBed = false,
   showCropCycle = false,
   showCrop = false,
@@ -16,7 +15,6 @@ export default function CascadingFilterBar({
 }) {
   const {
     greenhouseId = "all",
-    cageId = "all",
     bedId = "all",
     cropCycleId = "all",
     cropName = "all",
@@ -24,19 +22,16 @@ export default function CascadingFilterBar({
 
   const {
     greenhouses = [],
-    cages = [],
     beds = [],
     cropCycles = [],
     crops = [],
   } = options;
 
   const {
-    availableCages = cages,
     availableBeds = beds,
     availableCropCycles = cropCycles,
     availableCrops = crops,
     handleGreenhouseChange = () => {},
-    handleCageChange = () => {},
     handleBedChange = () => {},
     handleCropCycleChange = () => {},
     handleCropChange = () => {},
@@ -47,7 +42,6 @@ export default function CascadingFilterBar({
   // Lọc chỉ giữ lại breadcrumbs thuộc các cấp đang được hiển thị
   const visibleBreadcrumbs = activeBreadcrumbs.filter((b) => {
     if (b.key === "greenhouseId") return showGreenhouse;
-    if (b.key === "cageId") return showCage;
     if (b.key === "bedId") return showBed;
     if (b.key === "cropCycleId") return showCropCycle;
     if (b.key === "cropName" || b.key === "cropId") return showCrop;
@@ -77,31 +71,7 @@ export default function CascadingFilterBar({
           </div>
         )}
 
-        {/* 2. LỌC THEO LỒNG MÀNG / PHÂN KHU */}
-        {showCage && (
-          <div className="cascading-filter-item">
-            <label htmlFor="cascade-cage">📦 Lồng Kính / Khu</label>
-            <select
-              id="cascade-cage"
-              className="cascading-filter-select"
-              value={cageId}
-              onChange={(e) => handleCageChange(e.target.value)}
-            >
-              <option value="all">
-                {greenhouseId !== "all"
-                  ? `Tất cả lồng thuộc nhà kính (${availableCages.length})`
-                  : `Tất cả lồng kính (${cages.length})`}
-              </option>
-              {availableCages.map((c) => (
-                <option key={c._id || c.id} value={c._id || c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* 3. LỌC THEO LUỐNG TRỒNG */}
+        {/* 2. LỌC THEO LUỐNG TRỒNG */}
         {showBed && (
           <div className="cascading-filter-item">
             <label htmlFor="cascade-bed">🌱 Luống Đất</label>
@@ -112,7 +82,7 @@ export default function CascadingFilterBar({
               onChange={(e) => handleBedChange(e.target.value)}
             >
               <option value="all">
-                {cageId !== "all" || greenhouseId !== "all"
+                {greenhouseId !== "all"
                   ? `Tất cả luống đã lọc (${availableBeds.length})`
                   : `Tất cả luống (${beds.length})`}
               </option>

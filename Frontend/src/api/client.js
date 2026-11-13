@@ -38,12 +38,15 @@ function isCacheable(config) {
   if (config.method?.toLowerCase() !== "get") return false;
   if (config.noCache || config.headers?.["Cache-Control"] === "no-cache") return false;
   const url = config.url || "";
-  // Không cache các endpoint thời gian thực hoặc thông báo động
+  // Không cache các endpoint thời gian thực, thông báo động hoặc xác thực blockchain/QR
   if (
     url.includes("/environment/sensor/latest") ||
     url.includes("/notifications/unread") ||
     url.includes("/diagnosis") ||
-    url.includes("/user/me")
+    url.includes("/user/me") ||
+    url.includes("/traceability") ||
+    url.includes("/verify-blockchain") ||
+    url.includes("/qr/")
   ) {
     return false;
   }
@@ -54,6 +57,7 @@ const defaultAdapter = axios.getAdapter(axios.defaults.adapter);
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api",
+  timeout: 60000, // Timeout 60s an toàn cho Render Free Tier khi khởi động lại
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",

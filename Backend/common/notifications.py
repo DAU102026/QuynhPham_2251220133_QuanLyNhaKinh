@@ -14,7 +14,6 @@ def send_system_notification(
     reference_type: str = None,
     user_id=None,
     greenhouse_id=None,
-    cage_id=None,
     bed_id=None,
     task_type: str = None
 ):
@@ -46,7 +45,6 @@ def send_system_notification(
             referenceType=reference_type,
             userId=user_id,
             greenhouseId=greenhouse_id,
-            cageId=cage_id,
             bedId=bed_id,
             taskType=task_type,
             isRead=False,

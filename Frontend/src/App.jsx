@@ -258,8 +258,8 @@ function AppShell() {
             </NavLink>
           )}
 
-          {/* Kho sản phẩm - Admin & Manager */}
-          {loggedIn && isManagerOrHigher && (
+          {/* Kho sản phẩm - Admin, Manager, Staff (Staff xem danh mục & tồn kho) */}
+          {loggedIn && isStaffOrHigher && (
             <NavLink to="/products">
               <Package size={18} strokeWidth={2} className="nav-icon" />
               <span className="nav-text">Kho sản phẩm</span>
@@ -280,8 +280,8 @@ function AppShell() {
             </NavLink>
           )}
 
-          {/* Quản lý người dùng & Phân quyền - CHỈ ADMIN & MANAGER */}
-          {loggedIn && isManagerOrHigher && (
+          {/* Quản lý người dùng & Phân quyền - TUYỆT ĐỐI CHỈ DÀNH CHO ADMIN */}
+          {loggedIn && isAdmin && (
             <>
               <p className="nav-label" style={{ marginTop: "1.25rem" }}>
                 Quản trị & Phân quyền
@@ -407,7 +407,7 @@ export default function App() {
                 <Route
                   path="/products"
                   element={
-                    <ProtectedRoute allowedRoles={["admin", "manager"]}>
+                    <ProtectedRoute allowedRoles={["admin", "manager", "staff"]}>
                       <ProductPage />
                     </ProtectedRoute>
                   }
@@ -417,7 +417,7 @@ export default function App() {
                 <Route
                   path="/users"
                   element={
-                    <ProtectedRoute allowedRoles={["admin", "manager"]}>
+                    <ProtectedRoute allowedRoles={["admin"]}>
                       <UserManagementPage />
                     </ProtectedRoute>
                   }

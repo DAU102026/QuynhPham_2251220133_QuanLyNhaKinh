@@ -1160,51 +1160,6 @@ em {
   color: #6f8977;
   font-size: 12px;
 }
-.cage-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-  width: 100%;
-}
-
-.cage-card {
-  overflow: hidden;
-  border: 1px solid #e1e9de;
-  border-radius: 11px;
-  background: #fbfcfa;
-}
-.cage-card.selected {
-  border-color: #aacb9d;
-  box-shadow: 0 5px 16px rgba(47, 98, 58, 0.08);
-}
-.cage-select {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px;
-  border: 0;
-  background: transparent;
-  color: #244e36;
-  cursor: pointer;
-  text-align: left;
-}
-.cage-select > span:nth-child(2) {
-  min-width: 0;
-  flex: 1;
-}
-.cage-select strong,
-.cage-select small {
-  display: block;
-}
-.cage-select strong {
-  font-size: 12px;
-}
-.cage-select small {
-  margin-top: 4px;
-  color: #789080;
-  font-size: 10px;
-}
 .bed-list {
   padding: 0 12px 12px;
   border-top: 1px solid #e6eee3;

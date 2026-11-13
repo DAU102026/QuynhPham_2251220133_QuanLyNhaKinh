@@ -94,9 +94,25 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'common.exceptions.custom_exception_handler',
 }
 
-# Cấu hình CORS tương thích Frontend React
+# Cấu hình JWT & Xác thực
+JWT_SECRET = os.getenv('JWT_SECRET', 'Abcd1234')
+
+# Cấu hình CORS tương thích Frontend React trên Render và Local
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOWED_ORIGINS = [
+    "https://nha-kinh-thong-minh-ztc6.onrender.com",
+    "https://quan-ly-nha-kinh.onrender.com",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8020",
+    "http://127.0.0.1:8020",
+]
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https:\/\/.*\.onrender\.com$",
+    r"^http:\/\/localhost:[0-9]+$",
+    r"^http:\/\/127\.0\.0\.1:[0-9]+$",
+]
 CORS_ALLOW_HEADERS = [
     'accept',
     'accept-encoding',
