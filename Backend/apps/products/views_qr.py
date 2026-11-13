@@ -1,10 +1,11 @@
 import logging
 import cv2
 import numpy as np
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from common.auth import LenientMongoJWTAuthentication
 from common.exceptions import ApiError
 from apps.products.qr_service import generate_qr_data_url, get_trace_url
 from apps.traceability.views import trace_harvest_lot
@@ -50,6 +51,7 @@ def decode_image_qr_bytes(image_bytes: bytes) -> str | None:
     return None
 
 @api_view(['GET', 'POST'])
+@authentication_classes([LenientMongoJWTAuthentication])
 @permission_classes([AllowAny])
 def generate_qr(request):
     text = request.GET.get('text') or request.data.get('text')
@@ -63,6 +65,7 @@ def generate_qr(request):
     })
 
 @api_view(['GET'])
+@authentication_classes([LenientMongoJWTAuthentication])
 @permission_classes([AllowAny])
 def generate_product_qr(request, code):
     trace_url = get_trace_url(code)
@@ -74,6 +77,7 @@ def generate_product_qr(request, code):
     })
 
 @api_view(['POST'])
+@authentication_classes([LenientMongoJWTAuthentication])
 @permission_classes([AllowAny])
 def decode_qr_image(request):
     file = request.FILES.get('file') or request.FILES.get('image')
@@ -94,6 +98,7 @@ def decode_qr_image(request):
     })
 
 @api_view(['POST'])
+@authentication_classes([LenientMongoJWTAuthentication])
 @permission_classes([AllowAny])
 def scan_qr(request):
     code = request.data.get('code') or request.data.get('qrCodeText')

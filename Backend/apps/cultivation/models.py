@@ -73,13 +73,14 @@ class Vegetable(Document):
 class SeedBatch(Document):
     meta = {
         'collection': 'seedbatches',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'batchCode',
             'crop',
             'status',
             'qualityStatus',
+            '-createdAt',
         ]
     }
 
@@ -132,7 +133,7 @@ class SeedBatch(Document):
         if self.initialQuantity is None and self.quantity is not None:
             self.initialQuantity = self.quantity
         if self.expiryDate:
-            now_dt = datetime.datetime.utcnow()
+            now_dt = datetime.datetime.now(datetime.timezone.utc) if getattr(self.expiryDate, 'tzinfo', None) is not None else datetime.datetime.utcnow()
             if self.expiryDate < now_dt and self.status not in [SeedBatchStatus.INACTIVE.value, SeedBatchStatus.DISPOSED.value]:
                 self.status = SeedBatchStatus.EXPIRED.value
         self.updatedAt = datetime.datetime.utcnow()
@@ -156,7 +157,7 @@ class BedAllocation(EmbeddedDocument):
 class CropCycle(Document):
     meta = {
         'collection': 'cropcycles',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'cycleCode',
@@ -166,6 +167,7 @@ class CropCycle(Document):
             'cage',
             'bed',
             'plannedStartDate',
+            '-createdAt',
             ('greenhouse', 'status'),
             ('status', 'stage'),
         ]
@@ -247,7 +249,7 @@ class CropCycle(Document):
 class CareTask(Document):
     meta = {
         'collection': 'caretasks',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'bed',
@@ -256,9 +258,11 @@ class CareTask(Document):
             'assignedTo',
             'status',
             'taskType',
-            'performedAt',
-            'nextRunAt',
+            'taskDate',
+            '-performedAt',
+            '-createdAt',
             ('bed', 'status'),
+            ('greenhouse', 'status'),
         ]
     }
 
@@ -306,6 +310,8 @@ class CareTask(Document):
 
     # Ảnh minh chứng thực tế từ điện thoại (JPG/PNG/WebP <= 5MB)
     proofImages = ListField(StringField(), default=list)
+    materials = ListField(DictField(), default=list)
+    materials_used = ListField(DictField(), default=list)
 
     # Khóa sổ khi vụ mùa COMPLETED và đã xuất bản Blockchain
     isLocked = BooleanField(default=False)

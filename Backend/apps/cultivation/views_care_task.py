@@ -17,6 +17,37 @@ from apps.greenhouses.models import Greenhouse, Bed
 from apps.users.models import User
 from apps.notifications.models import Notification
 
+CARE_TASK_TYPE_MAP = {
+    'tuoi_nuoc': CareTaskType.TUOI_NUOC.value,
+    'watering': CareTaskType.TUOI_NUOC.value,
+    'water': CareTaskType.TUOI_NUOC.value,
+    'bon_phan': CareTaskType.BON_PHAN.value,
+    'fertilizing': CareTaskType.BON_PHAN.value,
+    'fertilize': CareTaskType.BON_PHAN.value,
+    'fertilizer': CareTaskType.BON_PHAN.value,
+    'phun_thuoc': CareTaskType.PHUN_THUOC.value,
+    'pest_control': CareTaskType.PHUN_THUOC.value,
+    'pesticide': CareTaskType.PHUN_THUOC.value,
+    'spray': CareTaskType.PHUN_THUOC.value,
+    'tia_canh': CareTaskType.TIA_CANH.value,
+    'pruning': CareTaskType.TIA_CANH.value,
+    'lam_gian': CareTaskType.LAM_GIAN.value,
+    'trellising': CareTaskType.LAM_GIAN.value,
+    've_sinh': CareTaskType.VE_SINH.value,
+    'cleaning': CareTaskType.VE_SINH.value,
+    'kiem_tra': CareTaskType.KIEM_TRA.value,
+    'inspection': CareTaskType.KIEM_TRA.value,
+    'khac': CareTaskType.KHAC.value,
+    'other': CareTaskType.KHAC.value,
+}
+
+def normalize_task_type(val):
+    if not val:
+        return CareTaskType.TUOI_NUOC.value
+    clean = str(val).strip().lower()
+    return CARE_TASK_TYPE_MAP.get(clean, clean if clean in CareTaskType.values else CareTaskType.KHAC.value)
+
+
 def get_vietnam_today():
     """Lấy ngày hiện tại theo múi giờ Việt Nam (UTC+7)"""
     vn_tz = datetime.timezone(datetime.timedelta(hours=7))
@@ -213,51 +244,47 @@ def care_task_list(request):
 
         today_vn = get_vietnam_today()
         status_filter = query.get('status', 'all').lower()
-
-        # TC-CARE-014, TC-CARE-032: Xử lý bộ lọc trạng thái (bao gồm Quá hạn và Pending)
-        all_tasks = list(qs.order_by('-createdAt'))
-        filtered_tasks = []
-
-        for t in all_tasks:
-            overdue, _ = is_task_overdue(t, today_vn)
-            st = str(t.status or '').lower()
-
-            if status_filter == 'all':
-                filtered_tasks.append(t)
-            elif status_filter == 'overdue':
-                if overdue:
-                    filtered_tasks.append(t)
-            elif status_filter in ['pending', 'scheduled']:
-                # Trả về các việc chưa làm và CHƯA quá hạn (hoặc tất cả việc pending)
-                if st in ['pending', 'scheduled'] and not overdue:
-                    filtered_tasks.append(t)
-            elif status_filter == 'in_progress':
-                if st == 'in_progress' and not overdue:
-                    filtered_tasks.append(t)
-            elif status_filter == 'delayed':
-                if st == 'delayed':
-                    filtered_tasks.append(t)
-            elif status_filter == 'completed':
-                if st == 'completed':
-                    filtered_tasks.append(t)
-            elif status_filter == 'cancelled':
-                if st == 'cancelled':
-                    filtered_tasks.append(t)
-            elif st == status_filter:
-                filtered_tasks.append(t)
-
-        total_count = len(filtered_tasks)
-        page = int(query.get('page', 1))
-        limit = int(query.get('limit', 100))
+        page = max(1, int(query.get('page', 1)))
+        limit = max(1, min(100, int(query.get('limit', 20))))
         offset = (page - 1) * limit
-        paginated = filtered_tasks[offset:offset + limit]
 
-        data = [serialize_care_task(t, today_vn) for t in paginated]
+        # Tối ưu hóa truy vấn: Nếu lọc các trạng thái tĩnh, đẩy xuống MongoDB lọc trực tiếp
+        if status_filter in ['completed', 'cancelled', 'delayed']:
+            qs = qs.filter(status=status_filter)
+            total_count = qs.count()
+            paginated = list(qs.order_by('-createdAt').skip(offset).limit(limit))
+            data = [serialize_care_task(t, today_vn) for t in paginated]
+        elif status_filter == 'all':
+            total_count = qs.count()
+            paginated = list(qs.order_by('-createdAt').skip(offset).limit(limit))
+            data = [serialize_care_task(t, today_vn) for t in paginated]
+        else:
+            # Chỉ nạp các công việc đang mở (chưa completed/cancelled) để tính toán quá hạn nhanh
+            active_qs = qs.filter(status__nin=['completed', 'cancelled']).order_by('-createdAt')[:300]
+            filtered_tasks = []
+            for t in active_qs:
+                overdue, _ = is_task_overdue(t, today_vn)
+                st = str(t.status or '').lower()
+                if status_filter == 'overdue' and overdue:
+                    filtered_tasks.append(t)
+                elif status_filter in ['pending', 'scheduled'] and st in ['pending', 'scheduled'] and not overdue:
+                    filtered_tasks.append(t)
+                elif status_filter == 'in_progress' and st == 'in_progress' and not overdue:
+                    filtered_tasks.append(t)
+                elif st == status_filter:
+                    filtered_tasks.append(t)
 
+            total_count = len(filtered_tasks)
+            paginated = filtered_tasks[offset:offset + limit]
+            data = [serialize_care_task(t, today_vn) for t in paginated]
+
+        total_pages = max(1, (total_count + limit - 1) // limit) if limit > 0 else 1
         return Response({
             "success": True,
             "data": data,
             "totalCount": total_count,
+            "total": total_count,
+            "totalPages": total_pages,
             "page": page,
             "limit": limit
         })
@@ -347,7 +374,8 @@ def care_task_list(request):
             raise ApiError(400, "Ca chăm sóc bắt buộc phải có ít nhất một hoạt động. Không thể để trống.")
         clean_activities = []
         for act in activities_input:
-            tt = act.get('taskType') or CareTaskType.TUOI_NUOC.value
+            raw_tt = act.get('taskType') or act.get('type') or CareTaskType.TUOI_NUOC.value
+            tt = normalize_task_type(raw_tt)
             clean_activities.append({
                 'taskType': tt,
                 'title': act.get('title') or f"Công việc {tt}",
@@ -357,7 +385,8 @@ def care_task_list(request):
             })
     else:
         # Ca đơn lẻ
-        tt = data.get('taskType') or CareTaskType.TUOI_NUOC.value
+        raw_tt = data.get('taskType') or data.get('type') or CareTaskType.TUOI_NUOC.value
+        tt = normalize_task_type(raw_tt)
         clean_activities = [{
             'taskType': tt,
             'title': data.get('title') or "Chăm sóc luống",
@@ -439,6 +468,14 @@ def care_task_list(request):
                 isRecurring=is_recurring,
                 proofImages=data.get('proofImages', [])
             )
+            if data.get('materials') or data.get('materials_used'):
+                new_task.materials = data.get('materials') or data.get('materials_used')
+            if data.get('performedAt'):
+                try:
+                    p_val = data['performedAt']
+                    new_task.performedAt = datetime.datetime.fromisoformat(str(p_val).replace('Z', '+00:00')).replace(tzinfo=None)
+                except Exception:
+                    pass
 
             now_utc = datetime.datetime.utcnow()
             if task_status_default == CareTaskStatus.COMPLETED.value:

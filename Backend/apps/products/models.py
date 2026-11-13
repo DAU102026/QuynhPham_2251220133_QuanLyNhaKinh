@@ -29,7 +29,7 @@ class Category(Document):
 class Product(Document):
     meta = {
         'collection': 'products',
-        'auto_create_index': False,
+        'auto_create_index': True,
         'strict': False,
         'indexes': [
             'batchCode',
@@ -39,6 +39,7 @@ class Product(Document):
             'crops',
             'cropCycle',
             '-harvestDate',
+            '-createdAt',
             ('greenhouse', 'status'),
         ]
     }

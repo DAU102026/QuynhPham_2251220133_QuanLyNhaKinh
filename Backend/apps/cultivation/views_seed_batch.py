@@ -174,7 +174,8 @@ def seed_batch_list(request):
             raise ApiError(400, "Ngày hết hạn sử dụng của hạt giống phải diễn ra sau ngày nhập kho.")
 
     # TC-SEED-009: Nếu ngày hết hạn đã qua, gán trạng thái expired
-    if expiry_dt and expiry_dt < datetime.datetime.utcnow():
+    now_cmp = datetime.datetime.now(datetime.timezone.utc) if (expiry_dt and getattr(expiry_dt, 'tzinfo', None) is not None) else datetime.datetime.utcnow()
+    if expiry_dt and expiry_dt < now_cmp:
         status_val = SeedBatchStatus.EXPIRED.value
 
     batch = SeedBatch(

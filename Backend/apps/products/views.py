@@ -1,6 +1,6 @@
 import datetime
 from bson import ObjectId
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework import status
@@ -8,6 +8,8 @@ from django.http import HttpResponse
 
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+from common.auth import LenientMongoJWTAuthentication
 
 from common.permissions import IsAuthenticatedMongoUser, IsManagerOrAdmin, get_user_assigned_greenhouse_id
 from common.exceptions import ApiError
@@ -25,15 +27,20 @@ def _check_phi_before_harvest(crop_cycle=None, beds=None, harvest_dt=None):
     """BR-04: Kiểm tra thời gian cách ly thuốc BVTV (PHI) trước khi thu hoạch/đăng ký lô."""
     try:
         from apps.cultivation.models import CareTask
+        from mongoengine.queryset.visitor import Q
         ref_dt = harvest_dt or datetime.datetime.utcnow()
         if getattr(ref_dt, "tzinfo", None) is not None:
             ref_dt = ref_dt.replace(tzinfo=None)
 
-        tasks = []
-        if crop_cycle:
-            tasks = list(CareTask.objects(cropCycle=crop_cycle).order_by("-performedAt")[:30])
+        q = None
+        if crop_cycle and beds:
+            q = Q(cropCycle=crop_cycle) | Q(bed__in=beds)
+        elif crop_cycle:
+            q = Q(cropCycle=crop_cycle)
         elif beds:
-            tasks = list(CareTask.objects(bed__in=beds).order_by("-performedAt")[:30])
+            q = Q(bed__in=beds)
+
+        tasks = list(CareTask.objects(q).order_by("-performedAt")[:30]) if q else []
 
         for t in tasks:
             materials = getattr(t, "materials_used", None) or getattr(t, "materials", None) or []
@@ -182,7 +189,7 @@ def product_list(request):
         offset = (page - 1) * limit
         total_pages = max(1, (total_count + limit - 1) // limit) if limit > 0 else 1
 
-        products = qs.order_by('-createdAt').skip(offset).limit(limit)
+        products = qs.exclude('exportLogs', 'lossLogs', 'statusHistory').order_by('-createdAt').skip(offset).limit(limit)
         data = [mongo_to_dict(p) for p in products]
 
         return Response({
@@ -335,6 +342,8 @@ def product_list(request):
 
     sku_val = data.get('sku') or f"SKU-{batch_code}"
     min_stock = float(data.get('minStockThreshold', 10.0) or 10.0)
+    raw_harvest_date = data.get('harvestDate')
+    harvest_dt = parse_date(raw_harvest_date) or datetime.datetime.utcnow()
 
     product = Product(
         name=name,
@@ -350,6 +359,7 @@ def product_list(request):
         grade=grade_val,
         totalQuantity=total_qty,
         batchCode=batch_code,
+        harvestDate=harvest_dt,
         packagingDate=pkg_dt,
         expiryDate=exp_dt,
         minStockThreshold=min_stock,
@@ -723,6 +733,7 @@ def get_traceability(request, pid):
     })
 
 @api_view(['GET'])
+@authentication_classes([LenientMongoJWTAuthentication])
 @permission_classes([AllowAny])
 def verify_blockchain(request, pid):
     """Xác thực tính toàn vẹn dữ liệu so với sổ cái Blockchain (Hỗ trợ cả ObjectId và batchCode)"""

@@ -213,17 +213,22 @@ def crop_cycle_list(request):
             )
 
         total_count = qs.count()
-        page = int(query.get('page', 1))
-        limit = int(query.get('limit', 10))
+        page = max(1, int(query.get('page', 1)))
+        limit = max(1, min(100, int(query.get('limit', 15))))
         offset = (page - 1) * limit
+        total_pages = max(1, (total_count + limit - 1) // limit) if limit > 0 else 1
 
-        crop_cycles = qs.order_by('-createdAt').skip(offset).limit(limit)
+        crop_cycles = qs.exclude('growthLogs').order_by('-createdAt').skip(offset).limit(limit)
         data = [mongo_to_dict(c) for c in crop_cycles]
 
         return Response({
             "success": True,
             "data": data,
-            "totalCount": total_count
+            "totalCount": total_count,
+            "total": total_count,
+            "totalPages": total_pages,
+            "page": page,
+            "limit": limit
         })
 
     # POST: Tạo vụ mùa mới (yêu cầu Kỹ thuật viên trở lên)
