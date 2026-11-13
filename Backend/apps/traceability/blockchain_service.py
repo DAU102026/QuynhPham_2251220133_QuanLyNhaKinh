@@ -3,8 +3,10 @@ import json
 import hashlib
 import datetime
 import logging
+import concurrent.futures
 
 logger = logging.getLogger(__name__)
+_bc_executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
 
 # ABI chuẩn hóa theo GreenhouseSupplyChain.sol (3 hàm: registerBatch, updateBatchStatus, verifyBatch)
 GREENHOUSE_SUPPLY_CHAIN_ABI = [
@@ -214,24 +216,25 @@ class BlockchainService:
             tx_hash_bytes = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
             tx_hash_hex = w3.to_hex(tx_hash_bytes)
 
-            try:
-                receipt = w3.eth.wait_for_transaction_receipt(tx_hash_bytes, timeout=20)
-                tx_status = "CONFIRMED" if receipt.status == 1 else "FAILED"
-                block_num = receipt.blockNumber
-            except Exception:
-                tx_status = "PENDING"
-                block_num = None
+            # Bất đồng bộ Blockchain: Gửi giao dịch và trả PENDING ngay lập tức,
+            # tiến trình ngầm sẽ theo dõi receipt để tránh làm nghẽn người dùng.
+            _bc_executor.submit(
+                BlockchainService._async_wait_receipt_and_update,
+                str(batch_code or ""),
+                tx_hash_hex,
+                infura_url
+            )
 
             return {
                 "dataHash": data_hash,
                 "txHash": tx_hash_hex,
-                "txStatus": tx_status,
+                "txStatus": "PENDING",
                 "contractAddress": checksum_addr,
                 "network": "Sepolia Testnet",
-                "blockNumber": block_num,
-                "status": tx_status,
+                "blockNumber": None,
+                "status": "PENDING",
                 "recordedAt": now_utc,
-                "isVerified": tx_status == "CONFIRMED"
+                "isVerified": False
             }
         except Exception as e:
             logger.error(f"[BlockchainService] Lỗi ghi giao dịch Sepolia: {e}")
@@ -247,6 +250,32 @@ class BlockchainService:
                 "recordedAt": now_utc,
                 "isVerified": False
             }
+
+    @staticmethod
+    def _async_wait_receipt_and_update(batch_code: str, tx_hash_hex: str, infura_url: str):
+        """Tiến trình nền lắng nghe transaction receipt và cập nhật trạng thái vào MongoDB."""
+        try:
+            from web3 import Web3
+            from apps.products.models import Product
+            from common.realtime import broadcast
+            from common.serializers import mongo_to_dict
+
+            w3 = Web3(Web3.HTTPProvider(infura_url, request_kwargs={"timeout": 20}))
+            receipt = w3.eth.wait_for_transaction_receipt(tx_hash_hex, timeout=90)
+            tx_status = "CONFIRMED" if receipt.status == 1 else "FAILED"
+            block_num = receipt.blockNumber
+
+            prod = Product.objects(batchCode=batch_code).first()
+            if prod and prod.blockchain:
+                prod.blockchain["txStatus"] = tx_status
+                prod.blockchain["blockNumber"] = block_num
+                prod.blockchain["status"] = tx_status
+                prod.blockchain["isVerified"] = (tx_status == "CONFIRMED")
+                prod.save()
+                broadcast("product_updated", mongo_to_dict(prod))
+                logger.info(f"[Async Blockchain] Lô {batch_code} đã được xác thực on-chain tại block {block_num}: {tx_status}")
+        except Exception as e:
+            logger.warning(f"[Async Blockchain] Lỗi theo dõi receipt ngầm cho lô {batch_code}: {e}")
 
     @staticmethod
     def reconcile_transaction(product_dict: dict) -> dict:

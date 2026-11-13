@@ -4,6 +4,7 @@ import CustomerNavbar from "./CustomerNavbar";
 import CustomerFooter from "./CustomerFooter";
 import CartModal from "../pages/customer/CartModal";
 import FloatingChatbot from "../components/chatbot/FloatingChatbot";
+import ErrorBoundary from "../components/common/ErrorBoundary";
 import "./CustomerLayout.css";
 
 export default function CustomerLayout() {
@@ -16,7 +17,9 @@ export default function CustomerLayout() {
 
       {/* Vùng nội dung các trang khách hàng */}
       <main className="cust-layout-main">
-        <Outlet />
+        <ErrorBoundary title="Lỗi tải trang nội dung">
+          <Outlet />
+        </ErrorBoundary>
       </main>
 
       {/* Modal giỏ hàng & thanh toán nhanh */}

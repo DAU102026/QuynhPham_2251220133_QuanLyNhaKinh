@@ -204,7 +204,9 @@ export default function ShopPage() {
                 </div>
 
                 <div className="shop-card-info">
-                  <span className="shop-card-cat">{p.category || "Nông sản"}</span>
+                  <span className="shop-card-cat">
+                    {p.categoryName || (typeof p.category === "object" ? p.category?.name : p.category) || "Nông sản"}
+                  </span>
                   <Link to={`/shop/${p._id}`} className="shop-card-title-link">
                     <h3 className="shop-card-name">{p.name}</h3>
                   </Link>

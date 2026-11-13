@@ -92,12 +92,26 @@ def run_mcp_cli() -> int:
     return subprocess.call([VENV_PYTHON, cli_path], cwd=MCP_DIR, env=env)
 
 
+def run_seed_data() -> int:
+    seed_path = os.path.join(BACKEND_DIR, "seed_data.py")
+    if not os.path.exists(seed_path):
+        print(f"❌ Không tìm thấy file: {seed_path}")
+        return 1
+    env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
+    return subprocess.call([VENV_PYTHON, seed_path], cwd=BACKEND_DIR, env=env)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Khởi chạy dự án Quản Lý Nhà Kính (Backend + Frontend + AI)")
+    parser.add_argument("--seed", action="store_true", help="Nạp toàn bộ dữ liệu mẫu (Seed Data) chuẩn vào MongoDB")
     parser.add_argument("--with-mcp", action="store_true", help="Chạy kèm MCP Pest Detector Server ở chế độ nền")
     parser.add_argument("--mcp-cli", action="store_true", help="Mở Menu CLI kiểm thử mcp_pest_detector")
     parser.add_argument("--no-browser", action="store_true", help="Không tự động mở trình duyệt")
     args = parser.parse_args()
+
+    if args.seed:
+        return run_seed_data()
 
     if args.mcp_cli:
         return run_mcp_cli()

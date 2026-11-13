@@ -74,6 +74,11 @@ export default function ProductDetailPage() {
       ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
       : null;
 
+  const categoryNameDisplay =
+    product.categoryName ||
+    (typeof product.category === "object" ? product.category?.name : product.category) ||
+    "Nông sản sạch";
+
   return (
     <div className="cust-detail-page">
       {/* Breadcrumbs */}
@@ -82,10 +87,10 @@ export default function ProductDetailPage() {
         <span>›</span>
         <Link to="/shop">Cửa hàng</Link>
         <span>›</span>
-        {product.category && (
+        {categoryNameDisplay && (
           <>
-            <Link to={`/shop?category=${encodeURIComponent(product.category)}`}>
-              {product.category}
+            <Link to={`/shop?category=${encodeURIComponent(categoryNameDisplay)}`}>
+              {categoryNameDisplay}
             </Link>
             <span>›</span>
           </>
@@ -112,7 +117,7 @@ export default function ProductDetailPage() {
 
         {/* Right: Info & Cart Actions */}
         <div className="cust-detail-info">
-          <span className="cust-detail-cat">{product.category || "Nông sản sạch"}</span>
+          <span className="cust-detail-cat">{categoryNameDisplay}</span>
           <h1 className="cust-detail-title">{product.name}</h1>
 
           <div className="cust-detail-pricing">

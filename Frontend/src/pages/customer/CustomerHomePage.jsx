@@ -206,7 +206,9 @@ export default function CustomerHomePage() {
                 </div>
 
                 <div className="cust-card-content">
-                  <span className="cust-card-cat">{p.category || "Rau củ quả"}</span>
+                  <span className="cust-card-cat">
+                    {p.categoryName || (typeof p.category === "object" ? p.category?.name : p.category) || "Rau củ quả"}
+                  </span>
                   <Link to={`/shop/${p._id}`} className="cust-card-title-link">
                     <h3 className="cust-card-title">{p.name}</h3>
                   </Link>
