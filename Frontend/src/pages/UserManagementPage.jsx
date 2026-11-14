@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { Navigate } from "react-router-dom";
 import { RotateCcw } from "lucide-react";
 import * as XLSX from "xlsx";
 import api from "../api/client";
@@ -81,6 +82,10 @@ const initialFormData = {
 
 export default function UserManagementPage() {
   const { user: currentUser } = useAuth();
+  const isAdmin = currentUser?.role === "admin";
+  if (!isAdmin) {
+    return <Navigate to="/403" replace />;
+  }
   const [users, setUsers] = useState([]);
   const [greenhouses, setGreenhouses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -219,6 +224,12 @@ export default function UserManagementPage() {
         if (comparison === 0) {
           comparison = (a.role || "").localeCompare(b.role || "");
         }
+      } else if (sortConfig.field === "greenhouse") {
+        const getGhName = (u) => {
+          if (typeof u.greenhouse === "object") return u.greenhouse?.name || u.greenhouse?.code || "";
+          return greenhouses.find((g) => g._id === u.greenhouse)?.name || "Toàn trang trại";
+        };
+        comparison = getGhName(a).localeCompare(getGhName(b), "vi", { sensitivity: "base" });
       } else if (sortConfig.field === "status") {
         const aActive = a.isVerified !== false && a.isActive !== false && a.is_active !== false;
         const bActive = b.isVerified !== false && b.isActive !== false && b.is_active !== false;
@@ -378,8 +389,18 @@ export default function UserManagementPage() {
     setFormError("");
     setFieldErrors({});
     setShowForm(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  // Đóng modal bằng phím Escape
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && showForm) {
+        handleCloseForm();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showForm]);
 
   const handleGenerateRandomPasswordForCreate = () => {
     const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*";
@@ -670,8 +691,6 @@ export default function UserManagementPage() {
     }
   };
 
-  const isAdmin = currentUser?.role === "admin";
-
   return (
     <div className="user-page-container">
       {/* ── 1. HEADER BANNER HIỆN ĐẠI ── */}
@@ -710,7 +729,7 @@ export default function UserManagementPage() {
             type="button"
             onClick={handleStartCreate}
           >
-            {showForm && !editingUser ? "✕ Đóng biểu mẫu" : "+ Thêm tài khoản mới"}
+            + Thêm tài khoản mới
           </button>
         </div>
       </div>
@@ -805,9 +824,19 @@ export default function UserManagementPage() {
         </div>
       </section>
 
-      {/* ── 3. FORM TẠO / SỬA TÀI KHOẢN INLINE ── */}
+      {/* ── 3. MODAL DIALOG TẠO / SỬA TÀI KHOẢN NGƯỜI DÙNG ── */}
       {showForm && (
-        <form className="user-form-card" onSubmit={handleSubmitForm} noValidate>
+        <div
+          className="user-form-modal-overlay"
+          onClick={handleCloseForm}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="user-form-modal-container"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <form className="user-form-card modal-variant" onSubmit={handleSubmitForm} noValidate>
           <div className="user-form-header">
             <div>
               <div className="user-eyebrow" style={{ color: "#059669", marginBottom: "4px" }}>
@@ -1156,6 +1185,8 @@ export default function UserManagementPage() {
             </button>
           </div>
         </form>
+          </div>
+        </div>
       )}
 
       {/* ── 4. THANH CÔNG CỤ BỘ LỌC TÌM KIẾM ── */}
@@ -1243,7 +1274,7 @@ export default function UserManagementPage() {
                 <thead>
                   <tr>
                     <th
-                      style={{ width: "24%", cursor: "pointer" }}
+                      style={{ width: "21%", minWidth: "180px", cursor: "pointer" }}
                       className="user-th-sortable"
                       onClick={() => handleSort("name")}
                       title="Nhấn để sắp xếp theo Họ và tên"
@@ -1256,7 +1287,7 @@ export default function UserManagementPage() {
                       </div>
                     </th>
                     <th
-                      style={{ width: "16%", cursor: "pointer" }}
+                      style={{ width: "13%", minWidth: "115px", cursor: "pointer" }}
                       className="user-th-sortable"
                       onClick={() => handleSort("phone")}
                       title="Nhấn để sắp xếp theo Số điện thoại"
@@ -1269,7 +1300,7 @@ export default function UserManagementPage() {
                       </div>
                     </th>
                     <th
-                      style={{ width: "20%", cursor: "pointer" }}
+                      style={{ width: "15%", minWidth: "140px", cursor: "pointer" }}
                       className="user-th-sortable"
                       onClick={() => handleSort("role")}
                       title="Nhấn để sắp xếp theo Vai trò"
@@ -1282,20 +1313,33 @@ export default function UserManagementPage() {
                       </div>
                     </th>
                     <th
-                      style={{ width: "15%", cursor: "pointer" }}
+                      style={{ width: "14%", minWidth: "125px", cursor: "pointer" }}
+                      className="user-th-sortable"
+                      onClick={() => handleSort("greenhouse")}
+                      title="Nhấn để sắp xếp theo Cơ sở quản lý"
+                    >
+                      <div className="user-th-content">
+                        <span>Cơ sở</span>
+                        <span className={`user-sort-icon ${sortConfig.field === "greenhouse" ? "active" : ""}`}>
+                          {sortConfig.field === "greenhouse" ? (sortConfig.direction === "asc" ? "▲" : "▼") : "⇅"}
+                        </span>
+                      </div>
+                    </th>
+                    <th
+                      style={{ width: "12%", minWidth: "115px", cursor: "pointer" }}
                       className="user-th-sortable"
                       onClick={() => handleSort("status")}
                       title="Nhấn để sắp xếp theo Trạng thái hoạt động"
                     >
                       <div className="user-th-content">
-                        <span>Cơ sở & Trạng thái</span>
+                        <span>Trạng thái</span>
                         <span className={`user-sort-icon ${sortConfig.field === "status" ? "active" : ""}`}>
                           {sortConfig.field === "status" ? (sortConfig.direction === "asc" ? "▲" : "▼") : "⇅"}
                         </span>
                       </div>
                     </th>
                     <th
-                      style={{ width: "13%", cursor: "pointer" }}
+                      style={{ width: "11%", minWidth: "105px", cursor: "pointer" }}
                       className="user-th-sortable"
                       onClick={() => handleSort("createdAt")}
                       title="Nhấn để sắp xếp theo Ngày tạo"
@@ -1307,7 +1351,7 @@ export default function UserManagementPage() {
                         </span>
                       </div>
                     </th>
-                    <th style={{ width: "12%", textAlign: "right" }}>Thao tác</th>
+                    <th style={{ width: "14%", minWidth: "135px", textAlign: "right" }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1371,22 +1415,30 @@ export default function UserManagementPage() {
                           />
                         </td>
 
-                        {/* Cơ sở & Trạng thái */}
+                        {/* Cơ sở */}
                         <td>
-                          <div>
-                            {userGh ? (
-                              <span className="user-gh-pill">🌿 {userGh}</span>
-                            ) : (
-                              <span className="user-gh-pill none">Toàn trang trại</span>
-                            )}
-                          </div>
-                          <div style={{ marginTop: "6px" }}>
-                            {u.isVerified !== false && u.isActive !== false && u.is_active !== false ? (
-                              <span className="user-status-pill active">✓ Đã kích hoạt</span>
-                            ) : (
-                              <span className="user-status-pill inactive">🔒 Tạm khóa</span>
-                            )}
-                          </div>
+                          {userGh ? (
+                            <span
+                              className="user-gh-pill"
+                              title={`Cơ sở quản lý: ${userGh}`}
+                            >
+                              <span className="user-gh-icon">🌿</span>
+                              <span className="user-gh-name">{userGh}</span>
+                            </span>
+                          ) : (
+                            <span className="user-gh-pill none" title="Phạm vi truy cập: Toàn trang trại">
+                              Toàn trang trại
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Trạng thái */}
+                        <td>
+                          {u.isVerified !== false && u.isActive !== false && u.is_active !== false ? (
+                            <span className="user-status-pill active">✓ Đã kích hoạt</span>
+                          ) : (
+                            <span className="user-status-pill inactive">🔒 Đã khóa</span>
+                          )}
                         </td>
 
                         {/* Ngày tạo */}
@@ -1395,12 +1447,16 @@ export default function UserManagementPage() {
                         </td>
 
                         {/* Thao tác */}
-                        <td style={{ textAlign: "right" }}>
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                           <div className="user-action-buttons">
                             <button
                               type="button"
                               className="user-action-btn edit"
-                              onClick={() => handleStartEdit(u)}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleStartEdit(u);
+                              }}
                               title="Chỉnh sửa thông tin & phân quyền"
                             >
                               ✏ Sửa
@@ -1410,7 +1466,11 @@ export default function UserManagementPage() {
                               <button
                                 type="button"
                                 className={`user-action-btn ${u.isVerified !== false && u.isActive !== false && u.is_active !== false ? "lock" : "unlock"}`}
-                                onClick={() => handleToggleStatus(u)}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleToggleStatus(u);
+                                }}
                                 title={u.isVerified !== false && u.isActive !== false && u.is_active !== false ? "Khóa tài khoản" : "Kích hoạt tài khoản"}
                               >
                                 {u.isVerified !== false && u.isActive !== false && u.is_active !== false ? "🔒 Khóa" : "🔓 Mở"}
@@ -1421,7 +1481,11 @@ export default function UserManagementPage() {
                               <button
                                 type="button"
                                 className="user-action-btn delete"
-                                onClick={() => setDeleteModal(u)}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setDeleteModal(u);
+                                }}
                                 title="Xóa tài khoản này"
                               >
                                 🗑️

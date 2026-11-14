@@ -9,7 +9,7 @@
   width: 100%;
   max-width: 1600px;
   margin: 0 auto;
-  padding-bottom: 50px;
+  padding-bottom: 90px;
   color: var(--text, #17251d);
   font-family: inherit;
 }
@@ -155,23 +155,24 @@
 /* ── 2. KPI ROLE METRIC CARDS ── */
 .user-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .user-kpi-card {
   background: #ffffff;
   border: 1.5px solid var(--border, #e2e8f0);
-  border-radius: 16px;
-  padding: 18px 20px;
+  border-radius: 14px;
+  padding: 12px 14px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   box-shadow: 0 4px 15px rgba(23, 56, 43, 0.04);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   cursor: pointer;
   position: relative;
   user-select: none;
+  min-width: 0;
 }
 
 .user-kpi-card:hover {
@@ -188,13 +189,13 @@
 }
 
 .user-kpi-icon {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 20px;
   flex-shrink: 0;
 }
 
@@ -211,28 +212,28 @@
 }
 
 .user-kpi-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   color: #64748b;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .user-kpi-value {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 800;
   color: #0f172a;
   line-height: 1.1;
 }
 
 .user-kpi-sub {
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: #94a3b8;
-  margin-top: 4px;
+  margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -365,25 +366,62 @@
   color: #0f172a;
 }
 
-/* ── 4. MODERN USER FORM CARD ── */
+/* ── 4. MODERN USER FORM CARD & MODAL OVERLAY ── */
+.user-form-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+  animation: user-modal-fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes user-modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.user-form-modal-container {
+  width: 100%;
+  max-width: 900px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  animation: user-modal-zoom-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes user-modal-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .user-form-card {
   background: #ffffff;
   border: 1px solid var(--border, #e2e8f0);
   border-radius: 20px;
   padding: 26px 30px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.05);
-  animation: user-slide-down 0.25s ease-out;
+  box-shadow: 0 20px 45px -12px rgba(0, 0, 0, 0.3);
+  overflow-y: auto;
+  max-height: 85vh;
 }
 
-@keyframes user-slide-down {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.user-form-card.modal-variant {
+  margin: 0;
 }
 
 .user-form-header {
@@ -577,32 +615,39 @@
 .user-table-scroll {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .user-table {
   width: 100%;
+  min-width: 860px;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .user-table th {
   background: #f8fafc;
   color: #475569;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
-  padding: 16px 20px;
+  letter-spacing: 0.5px;
+  padding: 11px 13px;
   border-bottom: 2px solid #e2e8f0;
   white-space: nowrap;
 }
 
 .user-table td {
-  padding: 16px 20px;
+  padding: 11px 13px;
   border-bottom: 1px solid #f1f5f9;
   color: #1e293b;
   vertical-align: middle;
+}
+
+.user-table th:last-child,
+.user-table td:last-child {
+  padding-right: 20px;
 }
 
 .user-table tbody tr {
@@ -711,20 +756,38 @@
 .user-gh-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 600;
   color: #065f46;
   background: #ecfdf5;
-  padding: 4px 10px;
-  border-radius: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
   border: 1px solid #a7f3d0;
+  max-width: 155px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+.user-gh-pill .user-gh-icon {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.user-gh-pill .user-gh-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 125px;
 }
 
 .user-gh-pill.none {
   color: #64748b;
   background: #f1f5f9;
   border-color: #e2e8f0;
+  max-width: 155px;
 }
 
 .user-status-pill {
@@ -735,6 +798,7 @@
   font-weight: 700;
   padding: 3px 8px;
   border-radius: 6px;
+  white-space: nowrap;
 }
 
 .user-status-pill.active {
@@ -752,21 +816,25 @@
 .user-action-buttons {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   justify-content: flex-end;
+  white-space: nowrap;
+  flex-wrap: nowrap;
 }
 
 .user-action-btn {
-  padding: 7px 12px;
-  border-radius: 10px;
-  font-size: 12.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.2s;
+  transition: all 0.15s ease-in-out;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .user-action-btn.edit {
@@ -806,12 +874,15 @@
   background: #ffffff;
   border-color: #fee2e2;
   color: #ef4444;
+  padding: 5px 8px;
+  font-size: 13px;
 }
 
 .user-action-btn.delete:hover {
   background: #fef2f2;
   border-color: #fca5a5;
   color: #dc2626;
+  transform: translateY(-1px);
 }
 
 /* ── 6. EMPTY STATE & LOADER ── */
@@ -925,7 +996,8 @@
 /* ── 8. RESPONSIVE BREAKPOINTS ── */
 @media (max-width: 1200px) {
   .user-kpi-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
   }
   .user-form-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -934,7 +1006,8 @@
 
 @media (max-width: 900px) {
   .user-kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
   .user-header-banner {
     padding: 24px 22px;

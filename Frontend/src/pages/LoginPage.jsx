@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import api from "../api/client";
 import PasswordInput from "../components/common/PasswordInput";
@@ -72,6 +72,26 @@ export default function LoginPage({ initialMode = "login" }) {
   const isLoginEmailValid = EMAIL_REGEX.test(loginForm.email.trim());
   const showLoginEmailError = loginEmailTouched && loginForm.email.trim().length > 0 && !isLoginEmailValid;
 
+  // Đánh thức trước máy chủ Backend (Pre-warm Render Cold Start) ngay khi người dùng mở trang login
+  useEffect(() => {
+    let isCancelled = false;
+    const wakeUpServer = async () => {
+      try {
+        await api.get("/health", { silent: true, timeout: 60000 });
+      } catch (err) {
+        if (!isCancelled) {
+          try {
+            await api.get("/api/health", { silent: true, timeout: 60000 });
+          } catch (_) {}
+        }
+      }
+    };
+    wakeUpServer();
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
   // Submit Đăng nhập
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
@@ -85,82 +105,117 @@ export default function LoginPage({ initialMode = "login" }) {
 
     setSubmitting(true);
     try {
-      const payload = {
-        email: emailTrimmed,
-        password: loginForm.password,
-        rememberMe: Boolean(rememberMe),
-      };
-      const res = await api.post("/user/login", payload);
-      const token = res.data.accessToken || "";
-      const userData = res.data.user;
+      const MAX_RETRIES = 2;
+    let attempt = 0;
+    let lastError = null;
 
-      if (rememberMe) {
-        localStorage.setItem("accessToken", token);
-        if (userData) {
-          localStorage.setItem("user", JSON.stringify(userData));
+    while (attempt <= MAX_RETRIES) {
+      try {
+        if (attempt > 0) {
+          setMessage(`Máy chủ đang thức dậy từ chế độ ngủ (Render Cold Start), đang tự động kết nối lại (lần ${attempt}/${MAX_RETRIES})...`);
         }
-        sessionStorage.removeItem("accessToken");
-        sessionStorage.removeItem("user");
-      } else {
-        sessionStorage.setItem("accessToken", token);
-        if (userData) {
-          sessionStorage.setItem("user", JSON.stringify(userData));
+        const payload = {
+          email: emailTrimmed,
+          password: loginForm.password,
+          rememberMe: Boolean(rememberMe),
+        };
+        const res = await api.post("/user/login", payload, { timeout: 60000 });
+        const token = res.data.accessToken || "";
+        const userData = res.data.user;
+
+        if (rememberMe) {
+          localStorage.setItem("accessToken", token);
+          if (userData) {
+            localStorage.setItem("user", JSON.stringify(userData));
+          }
+          sessionStorage.removeItem("accessToken");
+          sessionStorage.removeItem("user");
+        } else {
+          sessionStorage.setItem("accessToken", token);
+          if (userData) {
+            sessionStorage.setItem("user", JSON.stringify(userData));
+          }
+          localStorage.removeItem("accessToken");
+          localStorage.removeItem("user");
         }
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("user");
-      }
-      window.dispatchEvent(new Event("auth-change"));
-      setIsSuccess(true);
+        window.dispatchEvent(new Event("auth-change"));
+        setIsSuccess(true);
 
-      const userRole = res.data?.user?.role || "user";
-      const ROLE_LABELS = {
-        admin: "Quản trị viên (Admin)",
-        manager: "Quản lý nông trại (Manager)",
-        staff: "Kỹ thuật viên (Staff)",
-        user: "Khách hàng (User)",
-      };
+        const userRole = res.data?.user?.role || "user";
+        const ROLE_LABELS = {
+          admin: "Quản trị viên (Admin)",
+          manager: "Quản lý nông trại (Manager)",
+          staff: "Kỹ thuật viên (Staff)",
+          user: "Khách hàng (User)",
+        };
 
-      let redirectTarget = location.state?.from?.pathname;
-      if (!redirectTarget || redirectTarget === "/login" || redirectTarget === "/admin" || redirectTarget === "/dashboard") {
+        let redirectTarget = location.state?.from?.pathname;
+        if (!redirectTarget || redirectTarget === "/login" || redirectTarget === "/admin" || redirectTarget === "/dashboard") {
+          if (userRole === "user") {
+            redirectTarget = "/"; // Cổng Mua Sắm & Khách Hàng
+          } else {
+            redirectTarget = "/workspace"; // Trang Tổng quan (Dashboard) phân hệ Quản trị
+          }
+        }
+
         if (userRole === "user") {
-          redirectTarget = "/"; // Cổng Mua Sắm & Khách Hàng
+          setMessage("Đăng nhập thành công! Đang chuyển đến Cổng Nông Sản & Khách Hàng...");
         } else {
-          redirectTarget = "/workspace"; // Trang Tổng quan (Dashboard) phân hệ Quản trị
+          setMessage(`Đăng nhập thành công với vai trò ${ROLE_LABELS[userRole] || userRole}! Đang chuyển đến Trang Tổng quan (Dashboard)...`);
         }
-      }
+        setTimeout(() => navigate(redirectTarget, { replace: true }), 450);
+        return;
+      } catch (error) {
+        lastError = error;
+        const isNetworkOrTimeout = !error.response || error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED';
+        const status = error.response?.status;
 
-      if (userRole === "user") {
-        setMessage("Đăng nhập thành công! Đang chuyển đến Cổng Nông Sản & Khách Hàng...");
-      } else {
-        setMessage(`Đăng nhập thành công với vai trò ${ROLE_LABELS[userRole] || userRole}! Đang chuyển đến Trang Tổng quan (Dashboard)...`);
-      }
-      setTimeout(() => navigate(redirectTarget, { replace: true }), 450);
-    } catch (error) {
-      setIsSuccess(false);
-      if (!error.response || error.code === 'ERR_NETWORK') {
-        setMessage("LỖI KẾT NỐI: Máy chủ Backend (cổng 8020) hiện không phản hồi. Vui lòng kiểm tra lại terminal Backend!");
-      } else {
-        const status = error.response.status;
-        const serverMsg = error.response?.data?.message;
-
-        if (status === 403) {
-          setMessage(serverMsg || "Tài khoản của bạn đã bị vô hiệu hóa hoặc tạm khóa. Vui lòng liên hệ Quản trị viên.");
-        } else if (status === 429) {
-          setMessage(serverMsg || "Tài khoản của bạn tạm thời bị khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.");
-        } else if (status === 401) {
-          // Thông báo chung để bảo mật, không tiết lộ email có tồn tại hay không
-          setMessage("Email hoặc mật khẩu không đúng.");
-        } else if (status === 400 && serverMsg && serverMsg.toLowerCase().includes("email")) {
-          setLoginEmailTouched(true);
-          setMessage("Định dạng email không hợp lệ (ví dụ: user@example.com)");
-        } else {
-          setMessage(serverMsg || "Email hoặc mật khẩu không đúng.");
+        // Nếu là lỗi nghiệp vụ xác thực (sai mật khẩu 401, khóa 403, giới hạn 429, sai định dạng 400) -> DỪNG NGAY
+        if (status === 401 || status === 403 || status === 429 || status === 400) {
+          break;
         }
+
+        // Nếu là lỗi mạng, timeout hoặc 502/503/504 (Server Render đang thức dậy) -> Tự động thử lại
+        if (attempt < MAX_RETRIES && (isNetworkOrTimeout || status === 502 || status === 503 || status === 504)) {
+          attempt++;
+          setMessage(`Máy chủ Backend đang khởi động lại từ chế độ ngủ (Render Free Tier). Đang tự động thử lại (lần ${attempt}/${MAX_RETRIES})...`);
+          await new Promise((resolve) => setTimeout(resolve, 3500));
+          continue;
+        }
+
+        break;
       }
-    } finally {
-      setSubmitting(false);
     }
-  };
+
+    setIsSuccess(false);
+    const error = lastError;
+    const isNetworkOrTimeout = !error?.response || error?.code === 'ERR_NETWORK' || error?.code === 'ECONNABORTED';
+    const status = error?.response?.status;
+    const serverMsg = error?.response?.data?.message;
+
+    if (isNetworkOrTimeout || status === 502 || status === 503 || status === 504) {
+      setMessage("Máy chủ Backend đang hoàn tất khởi động lại từ chế độ ngủ (Render Free Tier cần 30–50 giây). Vui lòng nhấn 'Vào workspace' lại ngay bây giờ.");
+    } else if (status === 403) {
+      setMessage(serverMsg || "Tài khoản của bạn đã bị vô hiệu hóa hoặc tạm khóa. Vui lòng liên hệ Quản trị viên.");
+    } else if (status === 429) {
+      setMessage(serverMsg || "Tài khoản tạm thời bị khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.");
+    } else if (status === 401) {
+      setMessage("Email hoặc mật khẩu không đúng.");
+    } else if (status === 400 && serverMsg && serverMsg.toLowerCase().includes("email")) {
+      setLoginEmailTouched(true);
+      setMessage("Định dạng email không hợp lệ (ví dụ: user@example.com)");
+    } else if (status >= 500) {
+      setMessage("Máy chủ đang xử lý yêu cầu hoặc gặp sự cố tạm thời. Vui lòng thử lại trong giây lát.");
+    } else {
+      setMessage(serverMsg || "Email hoặc mật khẩu không đúng.");
+    }
+  } catch (outerErr) {
+    setIsSuccess(false);
+    setMessage("Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng.");
+  } finally {
+    setSubmitting(false);
+  }
+};
 
   // Submit Đăng ký
   const handleRegisterSubmit = async (e) => {
@@ -589,7 +644,7 @@ export default function LoginPage({ initialMode = "login" }) {
           {/* THÔNG BÁO ALERT */}
           {message && (
             <div
-              className="auth-alert-banner"
+              className={`auth-alert-banner auth-toast-bar ${isSuccess ? "success" : "error"}`}
               style={{
                 marginTop: "18px",
                 padding: "12px 16px",

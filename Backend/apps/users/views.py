@@ -11,7 +11,7 @@ from common.auth import (
     invalidate_user_auth_cache
 )
 from common.serializers import invalidate_serializer_cache
-from common.permissions import IsAuthenticatedMongoUser, IsManagerOrAdmin, IsStaffOrAbove
+from common.permissions import IsAuthenticatedMongoUser, IsAdminUser, IsManagerOrAdmin, IsStaffOrAbove
 from common.exceptions import ApiError
 from common.upload import upload_image_to_cloudinary
 from common.enums import UserRole, UserGender, NotificationType, NotificationSeverity
@@ -70,6 +70,11 @@ def register(request):
 
     raw_role = data.get('role', UserRole.USER.value)
     role_val = raw_role if UserRole.has_value(raw_role) else UserRole.USER.value
+    # Chỉ Quản trị viên (Admin) mới có quyền khởi tạo tài khoản có vai trò nội bộ (admin, manager, staff)
+    if role_val in [UserRole.ADMIN.value, UserRole.MANAGER.value, UserRole.STAFF.value]:
+        requester = getattr(request, 'user', None)
+        if not (requester and getattr(requester, 'is_authenticated', False) and getattr(requester, 'role', '') == UserRole.ADMIN.value):
+            role_val = UserRole.USER.value
     raw_gender = data.get('gender')
     gender_val = raw_gender if UserGender.has_value(raw_gender) else None
 
@@ -287,8 +292,18 @@ def verify_otp(request):
     })
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticatedMongoUser, IsStaffOrAbove])
+@permission_classes([IsAuthenticatedMongoUser])
 def get_users(request):
+    requester_role = getattr(request.user, 'role', '')
+    requested_role = request.GET.get('role')
+
+    # RBAC: Vai trò manager và staff TUYỆT ĐỐI KHÔNG được truy cập module Quản lý người dùng.
+    # Chỉ Admin mới có quyền truy cập toàn bộ danh sách tài khoản / cấu hình người dùng.
+    # Manager / Staff chỉ được phép lọc danh sách kỹ thuật viên (role=staff) phục vụ tác nghiệp điều phối chăm sóc.
+    if requester_role != UserRole.ADMIN.value:
+        if requested_role != UserRole.STAFF.value:
+            raise ApiError(403, "Chỉ Quản trị viên (Admin) mới có quyền truy cập module Quản lý người dùng.")
+
     query = {}
     role = request.GET.get('role')
     if role:
@@ -323,7 +338,7 @@ def get_users(request):
     })
 
 @api_view(['GET', 'PUT', 'DELETE'])
-@permission_classes([IsAuthenticatedMongoUser, IsManagerOrAdmin])
+@permission_classes([IsAuthenticatedMongoUser, IsAdminUser])
 def user_detail_by_id(request, id):
     try:
         user = User.objects(id=ObjectId(id)).first()
@@ -481,7 +496,7 @@ def user_detail_by_id(request, id):
     })
 
 @api_view(['POST', 'PATCH'])
-@permission_classes([IsAuthenticatedMongoUser, IsManagerOrAdmin])
+@permission_classes([IsAuthenticatedMongoUser, IsAdminUser])
 def admin_reset_password(request, id):
     try:
         user = User.objects(id=ObjectId(id)).first()
