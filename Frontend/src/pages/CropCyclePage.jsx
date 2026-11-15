@@ -9,7 +9,10 @@ import useCascadingFilter, { getRefId } from "../hooks/useCascadingFilter";
 import CascadingFilterBar from "../components/common/CascadingFilterBar";
 import LoadingButton from "../components/common/LoadingButton";
 import MultiBedAllocationTable from "../components/crop/MultiBedAllocationTable";
+import Pagination, { paginateItems } from "../components/common/Pagination";
 import "./CropCyclePage.css";
+
+const CROP_CYCLE_PAGE_SIZE = 10;
 
 // Định dạng timestamp sang giờ:phút Ngày/Tháng/Năm (giờ Việt Nam +7)
 const formatTimestamp = (iso) => {
@@ -28,14 +31,13 @@ const formatTimestamp = (iso) => {
 
 
 export default function CropCyclePage() {
-  const { isStaffOrHigher, role } = usePermission();
+  const { isStaffOrHigher, isManagerOrHigher, role } = usePermission();
   const location = useLocation();
 
   const [activeTab, setActiveTab] = useState("cycles"); // 'cycles' | 'seeds'
   const [cycles, setCycles] = useState([]);
   const [seedBatches, setSeedBatches] = useState([]);
   const [greenhouses, setGreenhouses] = useState([]);
-  const [cages, setCages] = useState([]);
   const [beds, setBeds] = useState([]);
   const [crops, setCrops] = useState([]);
   const [staffList, setStaffList] = useState([]);
@@ -45,11 +47,12 @@ export default function CropCyclePage() {
   const [cycleStatusFilter, setCycleStatusFilter] = useState("all");
   const [seedSearch, setSeedSearch] = useState("");
   const [seedStatusFilter, setSeedStatusFilter] = useState("all");
+  const [cyclesPage, setCyclesPage] = useState(1);
+  const [seedsPage, setSeedsPage] = useState(1);
 
   // Cascading Filter Hierarchy State
   const [cascadeFilters, setCascadeFilters] = useState({
     greenhouseId: "all",
-    cageId: "all",
     bedId: "all",
     cropCycleId: "all",
     cropName: "all",
@@ -57,7 +60,6 @@ export default function CropCyclePage() {
 
   const cascadeState = useCascadingFilter({
     greenhouses,
-    cages,
     beds,
     cropCycles: cycles,
     crops,
@@ -101,7 +103,6 @@ export default function CropCyclePage() {
   const [cycleForm, setCycleForm] = useState({
     name: "",
     greenhouse: "",
-    cage: "",
     bed: "",
     crop: "",
     variety: "",
@@ -277,14 +278,12 @@ export default function CropCyclePage() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const bedParam = params.get("bed");
-    const cageParam = params.get("cage");
     const greenhouseParam = params.get("greenhouse");
 
-    if (bedParam || cageParam || greenhouseParam) {
+    if (bedParam || greenhouseParam) {
       setCycleForm((prev) => ({
         ...prev,
         greenhouse: greenhouseParam || prev.greenhouse,
-        cage: cageParam || prev.cage,
         bed: bedParam || prev.bed,
       }));
       setShowCycleForm(true);
@@ -295,12 +294,11 @@ export default function CropCyclePage() {
   const loadData = async (isInitial = false) => {
     try {
       if (isInitial) setLoading(true);
-      const [cycleRes, seedRes, ghRes, cageRes, bedRes, cropRes, userRes] =
+      const [cycleRes, seedRes, ghRes, bedRes, cropRes, userRes] =
         await Promise.all([
           api.get("/crop-cycle?limit=100", { silent: !isInitial }),
           api.get("/seed-batch?limit=100", { silent: !isInitial }),
           api.get("/greenhouse?limit=100", { silent: !isInitial }),
-          api.get("/greenhousecage?limit=100", { silent: !isInitial }),
           api.get("/bed?limit=100", { silent: !isInitial }),
           api.get("/crop?limit=100", { silent: !isInitial }),
           api.get("/user?limit=100", { silent: !isInitial }).catch(() => ({ data: { data: [] } })),
@@ -308,7 +306,6 @@ export default function CropCyclePage() {
       setCycles(cycleRes.data?.data || []);
       setSeedBatches(seedRes.data?.data || []);
       setGreenhouses(ghRes.data?.data || []);
-      setCages(cageRes.data?.data || []);
       setBeds(bedRes.data?.data || []);
       setCrops(cropRes.data?.data || []);
       setStaffList(userRes.data?.data || userRes.data?.users || []);
@@ -377,18 +374,7 @@ export default function CropCyclePage() {
         if (ghId !== String(cascadeFilters.greenhouseId)) return false;
       }
 
-      // 2. Cascading Cage filter
-      if (cascadeFilters.cageId !== "all") {
-        const cId = getRefId(cycle.cage);
-        if (cId) {
-          if (cId !== String(cascadeFilters.cageId)) return false;
-        } else if (cycle.bed) {
-          const bedObj = beds.find((b) => String(b._id || b.id) === getRefId(cycle.bed));
-          if (getRefId(bedObj?.cage) !== String(cascadeFilters.cageId)) return false;
-        }
-      }
-
-      // 3. Cascading Bed filter
+      // 2. Cascading Bed filter
       if (cascadeFilters.bedId !== "all") {
         const bId = getRefId(cycle.bed);
         if (bId !== String(cascadeFilters.bedId)) return false;
@@ -448,7 +434,6 @@ export default function CropCyclePage() {
       cycleYearFilter !== "all" ||
       cycleSearch.trim() !== "" ||
       cascadeFilters.greenhouseId !== "all" ||
-      cascadeFilters.cageId !== "all" ||
       cascadeFilters.bedId !== "all" ||
       cascadeFilters.cropName !== "all"
     );
@@ -465,7 +450,6 @@ export default function CropCyclePage() {
     } else {
       setCascadeFilters({
         greenhouseId: "all",
-        cageId: "all",
         bedId: "all",
         cropName: "all",
         cropCycleId: "all",
@@ -473,6 +457,14 @@ export default function CropCyclePage() {
     }
     showToast("Đã xóa tất cả bộ lọc, khôi phục danh sách vụ trồng mặc định.", "info");
   };
+
+  useEffect(() => {
+    setCyclesPage(1);
+  }, [activeTab, cycleSearch, cycleStatusFilter, cycleQuarterFilter, cycleYearFilter, cascadeFilters]);
+
+  useEffect(() => {
+    setSeedsPage(1);
+  }, [activeTab, seedSearch, seedStatusFilter, cascadeFilters]);
 
   const filteredSeeds = useMemo(() => {
     return seedBatches.filter((seed) => {
@@ -719,7 +711,32 @@ export default function CropCyclePage() {
 
   // TC-CYC-026: Tính toán tiến độ thời gian thực của vụ mùa
   const calculateCycleTimelineProgress = (cycle) => {
-    if (!cycle) return { elapsedDays: 0, totalDays: 75, progressPct: 0, isPlanned: true, isCompleted: false, isCancelled: false };
+    const stageLabelsMap = {
+      gieo_uom: "Gieo / Ươm hạt",
+      cay_con: "Cây con",
+      phat_trien: "Phát triển thân lá",
+      ra_hoa: "Ra hoa",
+      dau_qua: "Đậu quả",
+      thu_hoach: "Thu hoạch",
+    };
+    if (!cycle) {
+      return {
+        elapsedDays: 0,
+        totalDays: 75,
+        progressPct: 0,
+        percent: 0,
+        stageLabel: "Chưa cập nhật",
+        timeText: "Chưa cập nhật",
+        isOverdue: false,
+        isPlanned: true,
+        isCompleted: false,
+        isCancelled: false,
+        startDateFormatted: "Chưa cập nhật",
+        endDateFormatted: "Chưa cập nhật",
+        startDateStr: "Chưa cập nhật",
+        endDateStr: "Chưa cập nhật",
+      };
+    }
     const isPlanned = cycle.status === "PLANNED";
     const isCompleted = cycle.status === "COMPLETED";
     const isCancelled = cycle.status === "CANCELLED";
@@ -731,16 +748,24 @@ export default function CropCyclePage() {
     const growthDays = Number(cycle.expectedHarvestTime || cropObj?.growthDays || cropObj?.harvestTime || 75);
 
     const startStr = cycle.actualStartDate || cycle.plannedStartDate || cycle.createdAt;
-    const startDt = startStr ? new Date(startStr) : new Date();
+    const rawStartDt = startStr ? new Date(startStr) : null;
+    const startDt = rawStartDt && !isNaN(rawStartDt.getTime()) ? rawStartDt : null;
 
     const endStr = cycle.completedAt || cycle.actualEndDate || cycle.plannedEndDate;
-    const endDt = endStr ? new Date(endStr) : new Date(startDt.getTime() + growthDays * 86400000);
+    const rawEndDt = endStr
+      ? new Date(endStr)
+      : startDt
+      ? new Date(startDt.getTime() + growthDays * 86400000)
+      : null;
+    const endDt = rawEndDt && !isNaN(rawEndDt.getTime()) ? rawEndDt : null;
 
-    const totalDays = Math.max(1, Math.round((endDt.getTime() - startDt.getTime()) / 86400000));
+    const totalDays = startDt && endDt
+      ? Math.max(1, Math.round((endDt.getTime() - startDt.getTime()) / 86400000))
+      : Math.max(1, growthDays);
     const now = new Date();
 
     let elapsedDays = 0;
-    if (isPlanned) {
+    if (isPlanned || !startDt) {
       elapsedDays = 0;
     } else if (isCompleted) {
       const compStr = cycle.completedAt || cycle.actualEndDate || endStr;
@@ -755,16 +780,38 @@ export default function CropCyclePage() {
     }
 
     const progressPct = isPlanned ? 0 : Math.min(100, Math.max(0, Math.round((elapsedDays / totalDays) * 100)));
+    const isOverdue = !isPlanned && !isCompleted && !isCancelled && elapsedDays > totalDays;
+    const stageLabel = stageLabelsMap[cycle.stage] || cycle.stage || "Chưa cập nhật";
+
+    let timeText = `Ngày ${elapsedDays}/${totalDays}`;
+    if (isPlanned) {
+      timeText = "Chưa bắt đầu";
+    } else if (isCompleted) {
+      timeText = "Đã hoàn thành";
+    } else if (isCancelled) {
+      timeText = "Đã hủy";
+    } else if (isOverdue) {
+      timeText = `Quá hạn ${elapsedDays - totalDays} ngày`;
+    }
+
+    const startDateFormatted = startDt ? startDt.toLocaleDateString("vi-VN") : "Chưa cập nhật";
+    const endDateFormatted = endDt ? endDt.toLocaleDateString("vi-VN") : "Chưa cập nhật";
 
     return {
       elapsedDays,
       totalDays,
       progressPct,
+      percent: progressPct,
+      stageLabel,
+      timeText,
+      isOverdue,
       isPlanned,
       isCompleted,
       isCancelled,
-      startDateFormatted: startDt.toLocaleDateString("vi-VN"),
-      endDateFormatted: endDt.toLocaleDateString("vi-VN"),
+      startDateFormatted,
+      endDateFormatted,
+      startDateStr: startDateFormatted,
+      endDateStr: endDateFormatted,
     };
   };
 
@@ -788,7 +835,6 @@ export default function CropCyclePage() {
         ["Lô hạt giống sử dụng:", cycle.seedBatch?.batchCode || "—"],
         ["Nhà cung cấp giống:", cycle.seedBatch?.supplier || "—"],
         ["Cơ sở nhà kính:", cycle.greenhouse?.name || "—"],
-        ["Lồng kính / Khu vực:", cycle.cage?.name || "—"],
         ["Luống canh tác:", cycle.allocations?.map(a => a.bedName || a.bed?.name).filter(Boolean).join(", ") || cycle.bed?.name || "—"],
         ["Số lượng gieo trồng:", `${cycle.plantedQuantity || 0} cây`],
         ["Số lượng hao hụt:", `${cycle.deadQuantity || 0} cây`],
@@ -1303,11 +1349,8 @@ export default function CropCyclePage() {
 
       const primaryAlloc = allocations.find((a) => a.isPrimary) || allocations[0];
       const primaryBedId = primaryAlloc.bed || primaryAlloc.bedId;
-      const primaryBedObj = beds.find((b) => String(b._id || b.id) === String(primaryBedId));
-      const primaryCageId = primaryBedObj?.cage?._id || primaryBedObj?.cage || cycleForm.cage;
 
       payload.bed = primaryBedId;
-      payload.cage = primaryCageId;
       payload.plantedQuantity = totalAllocated;
       payload.allocations = allocations.map((a) => ({
         bed: a.bed || a.bedId,
@@ -1318,8 +1361,8 @@ export default function CropCyclePage() {
         areaUsed: Number(a.bedAreaM2 || a.areaUsed) || 0,
       }));
     } else {
-      if (!cycleForm.cage || !cycleForm.bed) {
-        showToast("Vui lòng chọn Lồng kính và Luống canh tác.", "error");
+      if (!cycleForm.greenhouse || !cycleForm.bed) {
+        showToast("Vui lòng chọn Nhà kính và Luống canh tác.", "error");
         return;
       }
       payload.allocations = [
@@ -1402,7 +1445,6 @@ export default function CropCyclePage() {
       setCycleForm({
         name: "",
         greenhouse: "",
-        cage: "",
         bed: "",
         crop: "",
         variety: "",
@@ -2265,8 +2307,8 @@ export default function CropCyclePage() {
 
   // TC-HARV-005 -> TC-HARV-027: Mở form thu hoạch đợt / quản lý đợt / hoàn tất vụ
   const triggerOpenHarvestBatchModal = (cycle, tab = "record") => {
-    if (!isStaffOrHigher) {
-      showToast("Bạn không có quyền quản lý thu hoạch.", "error");
+    if (!isManagerOrHigher) {
+      showToast("Chỉ Quản lý hoặc Quản trị viên mới có quyền quản lý và ghi nhận thu hoạch.", "error");
       return;
     }
     const primaryBedId = String(cycle.bed?._id || cycle.bed || (cycle.allocations?.[0]?.bed?._id || cycle.allocations?.[0]?.bed) || "");
@@ -2455,6 +2497,10 @@ export default function CropCyclePage() {
   };
 
   const editCycle = (cycle) => {
+    if (cycle.status !== "PLANNED" || cycle.actualStartDate) {
+      showToast("Vụ trồng đã bắt đầu canh tác hoặc hoàn tất, không thể chỉnh sửa kế hoạch ban đầu.", "warning");
+      return;
+    }
     setEditingCycleId(cycle._id);
     const hasAllocations = Array.isArray(cycle.allocations) && cycle.allocations.length > 0;
     setAllocationMode(hasAllocations && cycle.allocations.length > 1 ? "multi" : "single");
@@ -2463,7 +2509,6 @@ export default function CropCyclePage() {
         cycle.allocations.map((a, idx) => ({
           bed: a.bed?._id || a.bed || a.bedId,
           bedName: a.bedName || a.bed?.name || `Luống ${idx + 1}`,
-          cageName: a.cageName || a.cage?.name || "",
           bedAreaM2: a.bedSize || a.areaUsed || 20,
           allocatedQuantity: a.allocatedQuantity || 0,
           density: a.density || 6,
@@ -2484,7 +2529,6 @@ export default function CropCyclePage() {
     setCycleForm({
       name: cycle.name,
       greenhouse: cycle.greenhouse?._id || cycle.greenhouse || "",
-      cage: cycle.cage?._id || cycle.cage || "",
       bed: cycle.bed?._id || cycle.bed || "",
       crop: cycle.crop?._id || cycle.crop || "",
       variety: cycle.variety || "",
@@ -2553,11 +2597,8 @@ export default function CropCyclePage() {
     CANCELLED: { text: "Đã hủy", cls: "CANCELLED" },
   };
 
-  const selectedCages = cages.filter(
-    (c) => (c.greenhouse?._id || c.greenhouse) === cycleForm.greenhouse
-  );
-  const selectedBeds = cycleForm.cage
-    ? beds.filter((b) => (b.cage?._id || b.cage) === cycleForm.cage)
+  const selectedBeds = cycleForm.greenhouse
+    ? beds.filter((b) => String(b.greenhouse?._id || b.greenhouse) === String(cycleForm.greenhouse))
     : [];
 
   // TC-CYC-003: Bản đồ các luống đang có vụ trồng hoạt động (ACTIVE hoặc HARVESTING)
@@ -2769,14 +2810,12 @@ export default function CropCyclePage() {
           filters={cascadeFilters}
           options={{
             greenhouses,
-            cages,
             beds,
             cropCycles: cycles,
             crops,
           }}
           cascadeState={cascadeState}
           showGreenhouse={true}
-          showCage={true}
           showBed={true}
           showCrop={true}
           extraFilters={
@@ -2884,7 +2923,6 @@ export default function CropCyclePage() {
           filters={cascadeFilters}
           options={{
             greenhouses,
-            cages,
             beds,
             cropCycles: cycles,
             crops,
@@ -2928,126 +2966,141 @@ export default function CropCyclePage() {
         />
       )}
 
-      {/* ── 4. FORM VỤ TRỒNG ── */}
+      {/* ── 4. FORM VỤ TRỒNG (MODAL) ── */}
       {showCycleForm && activeTab === "cycles" && (
-        <form className="agri-form-card" onSubmit={handleCreateCycle}>
-          <div className="agri-form-header">
-            <div className="agri-header-info">
-              <div className="agri-header-icon">🌾</div>
-              <div className="agri-header-text">
-                <h2>{editingCycleId ? "Cập nhật Kế hoạch Vụ trồng" : "Lập Kế hoạch Vụ trồng Mới"}</h2>
-                <p>Khởi tạo chu kỳ canh tác, phân bổ luống trồng và thiết lập mục tiêu sản lượng nông sản</p>
+        <div
+          className="crop-modal-overlay"
+          onClick={() => {
+            setShowCycleForm(false);
+            setEditingCycleId(null);
+          }}
+        >
+          <form
+            className="crop-cycle-modal-card"
+            onSubmit={handleCreateCycle}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="agri-form-header">
+              <div className="agri-header-info">
+                <div className="agri-header-icon">🌾</div>
+                <div className="agri-header-text">
+                  <h2>{editingCycleId ? "Cập nhật Kế hoạch Vụ trồng" : "Lập Kế hoạch Vụ trồng Mới"}</h2>
+                  <p>Khởi tạo chu kỳ canh tác, phân bổ luống trồng và thiết lập mục tiêu sản lượng nông sản</p>
+                </div>
               </div>
+              <button
+                type="button"
+                className="btn-close-circle"
+                onClick={() => {
+                  setShowCycleForm(false);
+                  setEditingCycleId(null);
+                }}
+              >
+                ✕
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn-close-circle"
-              onClick={() => {
-                setShowCycleForm(false);
-                setEditingCycleId(null);
-              }}
-            >
-              ✕
-            </button>
-          </div>
 
-          <div className="agri-form-body">
-            <div className="agri-section-card">
-              <div className="section-card-title">
-                <div className="section-title-left">
-                  <span>📍</span> 1. Vị trí nhà kính & Phân bổ luống canh tác
-                </div>
-              </div>
-
-              {/* Lựa chọn Nhà kính và Chế độ phân bổ */}
-              <div className="alloc-mode-control-row">
-                <div className="agri-field" style={{ flex: 1, minWidth: "220px" }}>
-                  <label className="agri-label">Nhà kính <span className="agri-required">*</span></label>
-                  <select
-                    className="agri-select"
-                    value={cycleForm.greenhouse}
-                    onChange={(e) => {
-                      setCycleForm({ ...cycleForm, greenhouse: e.target.value, cage: "", bed: "" });
-                      setAllocations([]);
-                    }}
-                    required
-                  >
-                    <option value="">-- Chọn nhà kính --</option>
-                    {greenhouses.map((g) => {
-                      const isMaint = (g.status || "").toUpperCase() === "MAINTENANCE";
-                      return (
-                        <option key={g._id} value={g._id} disabled={isMaint}>
-                          {g.name} {isMaint ? "(Đang bảo trì)" : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-
-                <div className="alloc-mode-selector-wrapper">
-                  <label className="agri-label">Chế độ phân bổ vị trí</label>
-                  <div className="alloc-mode-segmented">
-                    <button
-                      type="button"
-                      className={`alloc-mode-btn ${allocationMode === "single" ? "active" : ""}`}
-                      onClick={() => setAllocationMode("single")}
-                    >
-                      🏢 Trồng 1 luống đơn
-                    </button>
-                    <button
-                      type="button"
-                      className={`alloc-mode-btn ${allocationMode === "multi" ? "active" : ""}`}
-                      onClick={() => setAllocationMode("multi")}
-                    >
-                      🔀 Phân bổ đa luống (Multi-Bed)
-                    </button>
+            <div className="agri-form-body">
+              <div className="agri-section-card">
+                <div className="section-card-title">
+                  <div className="section-title-left">
+                    <span>📍</span> 1. Vị trí nhà kính & Phân bổ luống canh tác
                   </div>
                 </div>
-              </div>
 
-              {/* Chế độ 1 luống đơn */}
-              {allocationMode === "single" ? (
-                <div className="agri-grid-2" style={{ marginTop: "14px" }}>
-                  <div className="agri-field">
-                    <label className="agri-label">Lồng kính <span className="agri-required">*</span></label>
+                {/* Lựa chọn Nhà kính và Chế độ phân bổ */}
+                <div className="alloc-mode-control-row">
+                  <div className="agri-field" style={{ flex: 1, minWidth: "220px" }}>
+                    <label className="agri-label">Nhà kính <span className="agri-required">*</span></label>
                     <select
                       className="agri-select"
-                      value={cycleForm.cage}
-                      onChange={(e) => setCycleForm({ ...cycleForm, cage: e.target.value, bed: "" })}
-                      disabled={!cycleForm.greenhouse}
-                      required={allocationMode === "single"}
+                      value={cycleForm.greenhouse}
+                      onChange={(e) => {
+                        setCycleForm({ ...cycleForm, greenhouse: e.target.value, bed: "" });
+                        setAllocations([]);
+                      }}
+                      required
                     >
-                      <option value="">-- Chọn lồng kính --</option>
-                      {selectedCages.map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {c.name}
-                        </option>
-                      ))}
+                      <option value="">-- Chọn nhà kính --</option>
+                      {greenhouses.map((g) => {
+                        const isMaint = (g.status || "").toUpperCase() === "MAINTENANCE";
+                        return (
+                          <option key={g._id} value={g._id} disabled={isMaint}>
+                            {g.name} {isMaint ? "(Đang bảo trì)" : ""}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
-                  <div className="agri-field">
-                    <label className="agri-label">Luống canh tác <span className="agri-required">*</span></label>
-                    <select
-                      className="agri-select"
-                      style={isCurrentBedBusy ? { borderColor: "#ef4444", backgroundColor: "#fff5f5" } : isSelectedBedSelf ? { borderColor: "#10b981", backgroundColor: "#f0fdf4" } : {}}
-                      value={cycleForm.bed}
-                      onChange={(e) => setCycleForm({ ...cycleForm, bed: e.target.value })}
-                      disabled={!cycleForm.cage}
-                      required={allocationMode === "single"}
-                    >
-                      <option value="">-- Chọn luống canh tác --</option>
+                  <div className="alloc-mode-selector-wrapper">
+                    <label className="agri-label">Chế độ phân bổ vị trí</label>
+                    <div className="alloc-mode-segmented">
+                      <button
+                        type="button"
+                        className={`alloc-mode-btn ${allocationMode === "single" ? "active" : ""}`}
+                        onClick={() => setAllocationMode("single")}
+                      >
+                        🏢 Trồng 1 luống đơn
+                      </button>
+                      <button
+                        type="button"
+                        className={`alloc-mode-btn ${allocationMode === "multi" ? "active" : ""}`}
+                        onClick={() => setAllocationMode("multi")}
+                      >
+                        🔀 Phân bổ đa luống (Multi-Bed)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Chế độ 1 luống đơn */}
+                {allocationMode === "single" ? (
+                  <div className="agri-grid-2" style={{ marginTop: "14px" }}>
+                    <div className="agri-field" style={{ gridColumn: "1 / -1" }}>
+                      <label className="agri-label">Luống canh tác <span className="agri-required">*</span></label>
+                      <select
+                        className="agri-select"
+                        style={isCurrentBedBusy ? { borderColor: "#ef4444", backgroundColor: "#fff5f5" } : isSelectedBedSelf ? { borderColor: "#10b981", backgroundColor: "#f0fdf4" } : {}}
+                        value={cycleForm.bed}
+                        onChange={(e) => setCycleForm({ ...cycleForm, bed: e.target.value })}
+                        disabled={!cycleForm.greenhouse}
+                        required={allocationMode === "single"}
+                      >
+                        <option value="">-- Chọn luống canh tác --</option>
                       {selectedBeds.map((b) => {
                         const busyC = busyBedMap[String(b._id)];
                         const isSelf = isBedOfCurrentEditingCycle(b._id);
                         const isBedBusy = !isSelf && (!!busyC || b.status === "planted");
+                        const busyName = busyC?.name
+                          ? busyC.name.length > 24
+                            ? `${busyC.name.slice(0, 24)}…`
+                            : busyC.name
+                          : "Đang canh tác";
+                        const statusLabel = isSelf
+                          ? "(🌱 Luống hiện tại)"
+                          : isBedBusy
+                          ? `(🔴 Bận: ${busyName})`
+                          : b.status === "under_renovation"
+                          ? "(🔧 Đang cải tạo)"
+                          : "(🟢 Trống / Sẵn sàng)";
+                        const fullLabel = `${b.name} ${
+                          isSelf
+                            ? "(🌱 Luống hiện tại của vụ này)"
+                            : isBedBusy
+                            ? `(🔴 BẬN - Đang có vụ: ${busyC?.name || "Đang canh tác"})`
+                            : b.status === "under_renovation"
+                            ? "(🔧 Đang cải tạo đất)"
+                            : "(🟢 Trống / Sẵn sàng)"
+                        }`;
                         return (
                           <option
                             key={b._id}
                             value={b._id}
+                            title={fullLabel}
                             style={isSelf ? { color: "#059669", fontWeight: 700 } : isBedBusy ? { color: "#dc2626", fontWeight: 600 } : {}}
                           >
-                            {b.name} {isSelf ? "(🌱 Luống hiện tại của vụ này)" : isBedBusy ? `(🔴 BẬN - Đang có vụ: ${busyC?.name || "Đang canh tác"})` : b.status === "under_renovation" ? "(🔧 Đang cải tạo đất)" : "(🟢 Trống / Sẵn sàng)"}
+                            {b.name} {statusLabel}
                           </option>
                         );
                       })}
@@ -3108,11 +3161,9 @@ export default function CropCyclePage() {
                   allocations={allocations}
                   onChangeAllocations={setAllocations}
                   greenhouseId={cycleForm.greenhouse}
-                  cageId={cycleForm.cage}
                   cropId={cycleForm.crop}
                   targetPlantedQuantity={cycleForm.plantedQuantity}
                   availableBeds={beds}
-                  cages={cages}
                   showToast={showToast}
                   busyBedMap={busyBedMap}
                   onPrimaryBedChange={(bedId) => {
@@ -3366,7 +3417,7 @@ export default function CropCyclePage() {
                 </div>
 
                 <div className="agri-field">
-                  <label className="agri-label">Ngày dự kiến thu hoạch (Tự động tính)</label>
+                  <label className="agri-label">Ngày dự kiến thu hoạch</label>
                   <input
                     className="agri-input"
                     type="date"
@@ -3479,39 +3530,45 @@ export default function CropCyclePage() {
             </LoadingButton>
           </div>
         </form>
+        </div>
       )}
 
-      {/* ── 5. FORM LÔ GIỐNG ── */}
+      {/* ── 5. FORM LÔ GIỐNG (MODAL) ── */}
       {showSeedForm && activeTab === "seeds" && (
-        <form className="agri-form-card" onSubmit={handleCreateSeedBatch}>
-          <div className="agri-form-header">
-            <div className="agri-header-info">
-              <div className="agri-header-icon">🌱</div>
-              <div className="agri-header-text">
-                <h2>{editingSeedId ? "Cập nhật Thông tin Lô Giống" : "Nhập Lô Hạt Giống Mới"}</h2>
-                <p>Theo dõi xuất xứ, kiểm định chất lượng và tồn kho giống cây trồng</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-close-circle"
-              onClick={() => {
-                setShowSeedForm(false);
-                setEditingSeedId(null);
-              }}
-            >
-              ✕
-            </button>
-          </div>
-
-          <div className="agri-form-body">
-            <div className="agri-section-card">
-              <div className="section-card-title">
-                <div className="section-title-left">
-                  <span>🌱</span> 1. Thông tin giống & Xuất xứ
+        <div
+          className="crop-modal-overlay"
+          onClick={() => {
+            setShowSeedForm(false);
+            setEditingSeedId(null);
+          }}
+        >
+          <form
+            className="crop-seed-modal-card"
+            onSubmit={handleCreateSeedBatch}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="agri-form-header">
+              <div className="agri-header-info">
+                <div className="agri-header-icon">🌱</div>
+                <div className="agri-header-text">
+                  <h2>{editingSeedId ? "Cập nhật Thông tin Lô Giống" : "Nhập Lô Hạt Giống Mới"}</h2>
+                  <p>Theo dõi xuất xứ, kiểm định chất lượng và tồn kho giống cây trồng</p>
                 </div>
               </div>
-              <div className="agri-grid-3">
+              <button
+                type="button"
+                className="btn-close-circle"
+                onClick={() => {
+                  setShowSeedForm(false);
+                  setEditingSeedId(null);
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="agri-form-body">
+              <div className="seed-modal-grid-2">
                 <div className="agri-field">
                   <label className="agri-label">Cây trồng <span className="agri-required">*</span></label>
                   <select
@@ -3729,36 +3786,36 @@ export default function CropCyclePage() {
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="agri-form-footer">
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => {
-                setShowSeedForm(false);
-                setEditingSeedId(null);
-              }}
-            >
-              Hủy bỏ
-            </button>
-            <LoadingButton
-              type="submit"
-              variant="primary"
-              loading={saving}
-              loadingText="Đang lưu lô giống..."
-              icon="✓"
-            >
-              {editingSeedId ? "Cập nhật Lô Giống" : "Lưu Lô Hạt Giống"}
-            </LoadingButton>
-          </div>
-        </form>
+            <div className="agri-form-footer">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  setShowSeedForm(false);
+                  setEditingSeedId(null);
+                }}
+              >
+                Hủy bỏ
+              </button>
+              <LoadingButton
+                type="submit"
+                variant="primary"
+                loading={saving}
+                loadingText="Đang lưu lô giống..."
+                icon="✓"
+              >
+                {editingSeedId ? "Cập nhật Lô Giống" : "Lưu Lô Hạt Giống"}
+              </LoadingButton>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* ── 6. TAB 1: DANH SÁCH VỤ TRỒNG ── */}
       {activeTab === "cycles" && (
         <div className="crop-card-grid">
-          {filteredCycles.map((item) => {
+          {paginateItems(filteredCycles, cyclesPage, CROP_CYCLE_PAGE_SIZE).map((item) => {
             const badge = statusBadges[item.status] || { text: item.status, cls: "PLANNED" };
             const survivalRate =
               item.plantedQuantity > 0
@@ -3767,7 +3824,8 @@ export default function CropCyclePage() {
                     100
                   ).toFixed(1)
                 : 100;
-            const progressPct = stageProgress[item.stage] || 20;
+            const hasStarted = item.status !== "PLANNED" && item.status !== "CANCELLED";
+            const progressPct = hasStarted ? (stageProgress[item.stage] || 0) : 0;
 
             return (
               <div key={item._id} className="crop-cycle-card">
@@ -3789,7 +3847,6 @@ export default function CropCyclePage() {
                             <span
                               key={idx}
                               className={`crop-bed-chip ${a.isPrimary ? "primary" : ""}`}
-                              title={a.cageName ? `Lồng: ${a.cageName}` : ""}
                             >
                               {a.isPrimary && "⭐ "}
                               {a.bedName || a.bed?.name || `Luống ${idx + 1}`}:{" "}
@@ -3802,8 +3859,7 @@ export default function CropCyclePage() {
                       <div className="crop-location-text">
                         <span>📍</span>
                         <span>
-                          {item.greenhouse?.name || "Nhà kính"} → {item.cage?.name || "Lồng kính"} →{" "}
-                          {item.bed?.name || "Luống"}
+                          {item.greenhouse?.name || "Nhà kính"} → {item.bed?.name || "Luống"}
                         </span>
                       </div>
                     )}
@@ -3991,9 +4047,11 @@ export default function CropCyclePage() {
 
                 {/* Actions */}
                 <div className="crop-card-actions">
-                  <button className="btn-crop-action" onClick={() => editCycle(item)}>
-                    ✏️ Sửa
-                  </button>
+                  {item.status === "PLANNED" && !item.actualStartDate && (
+                    <button className="btn-crop-action" onClick={() => editCycle(item)}>
+                      ✏️ Sửa
+                    </button>
+                  )}
 
                   <button
                     className="btn-crop-action"
@@ -4003,8 +4061,8 @@ export default function CropCyclePage() {
                     📜 Chi tiết & Lịch sử {item.statusHistory?.length ? `(${item.statusHistory.length})` : ""}
                   </button>
 
-                  {/* TC-HARV-005 -> 027: Nút quản lý đợt thu hoạch */}
-                  {(item.status === "ACTIVE" || item.status === "HARVESTING" || item.status === "COMPLETED") && (
+                  {/* TC-HARV-005 -> 027: Nút quản lý đợt thu hoạch (chỉ Quản lý hoặc Admin) */}
+                  {isManagerOrHigher && (item.status === "ACTIVE" || item.status === "HARVESTING" || item.status === "COMPLETED") && (
                     <button
                       className="btn-crop-action"
                       style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontWeight: 600 }}
@@ -4118,7 +4176,6 @@ export default function CropCyclePage() {
                   {cycleSearch ||
                   cycleStatusFilter !== "all" ||
                   cascadeFilters.greenhouseId !== "all" ||
-                  cascadeFilters.cageId !== "all" ||
                   cascadeFilters.bedId !== "all" ||
                   cascadeFilters.cropName !== "all"
                     ? "Không có vụ trồng nào khớp với tiêu chí tìm kiếm và bộ lọc đang chọn."
@@ -4127,13 +4184,25 @@ export default function CropCyclePage() {
               </div>
             </div>
           )}
+
+          {filteredCycles.length > 0 && (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <Pagination
+                currentPage={cyclesPage}
+                totalItems={filteredCycles.length}
+                pageSize={CROP_CYCLE_PAGE_SIZE}
+                onPageChange={setCyclesPage}
+                itemLabel="vụ trồng"
+              />
+            </div>
+          )}
         </div>
       )}
 
       {/* ── 7. TAB 2: KHO LÔ HẠT GIỐNG ── */}
       {activeTab === "seeds" && (
         <div className="seed-card-grid">
-          {filteredSeeds.map((seed) => {
+          {paginateItems(filteredSeeds, seedsPage, CROP_CYCLE_PAGE_SIZE).map((seed) => {
             const expInfo = getSeedExpiryInfo(seed);
             return (
               <div key={seed._id} className="seed-card">
@@ -4297,6 +4366,18 @@ export default function CropCyclePage() {
                     : "Kho giống hiện đang trống. Bấm nút '+ Nhập lô giống mới' để bổ sung."}
                 </p>
               </div>
+            </div>
+          )}
+
+          {filteredSeeds.length > 0 && (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <Pagination
+                currentPage={seedsPage}
+                totalItems={filteredSeeds.length}
+                pageSize={CROP_CYCLE_PAGE_SIZE}
+                onPageChange={setSeedsPage}
+                itemLabel="lô hạt giống"
+              />
             </div>
           )}
         </div>

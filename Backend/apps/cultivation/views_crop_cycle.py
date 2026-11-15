@@ -17,7 +17,7 @@ from common.enums import (
     BedAllocationStatus, NotificationType, NotificationSeverity, SeedBatchStatus
 )
 from apps.cultivation.models import CropCycle, Vegetable, SeedBatch, BedAllocation
-from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
+from apps.greenhouses.models import Greenhouse, Bed
 from apps.notifications.models import Notification
 from apps.users.models import User
 
@@ -153,8 +153,6 @@ def crop_cycle_list(request):
         elif query.get('greenhouse'):
             filter_dict['greenhouse'] = ObjectId(query.get('greenhouse'))
 
-        if query.get('cage'):
-            filter_dict['cage'] = ObjectId(query.get('cage'))
         if query.get('bed'):
             filter_dict['bed'] = ObjectId(query.get('bed'))
         if query.get('crop'):
@@ -274,14 +272,12 @@ def crop_cycle_list(request):
                 b_obj = None
             if not b_obj:
                 continue
-            cg_obj = b_obj.cage
-            gh_obj = cg_obj.greenhouse if cg_obj else None
+            gh_obj = b_obj.greenhouse
             qty = float(item.get('allocatedQuantity') or item.get('quantity') or 0)
             area = float(item.get('areaUsed') or b_obj.size or 0)
             if qty > 0:
                 allocation_objects.append(BedAllocation(
                     bed=b_obj,
-                    cage=cg_obj,
                     greenhouse=gh_obj,
                     allocatedQuantity=qty,
                     areaUsed=area,
@@ -311,12 +307,10 @@ def crop_cycle_list(request):
             raise ApiError(400, "ID luống không hợp lệ.")
         if not b_obj:
             raise ApiError(404, "Không tìm thấy luống canh tác đã chọn.")
-        cg_obj = b_obj.cage
-        gh_obj = cg_obj.greenhouse if cg_obj else None
+        gh_obj = b_obj.greenhouse
         qty = float(data.get('plantedQuantity') or 0)
         allocation_objects.append(BedAllocation(
             bed=b_obj,
-            cage=cg_obj,
             greenhouse=gh_obj,
             allocatedQuantity=qty if qty > 0 else 1,
             areaUsed=float(b_obj.size or 0),
@@ -325,7 +319,6 @@ def crop_cycle_list(request):
 
     primary_alloc = allocation_objects[0]
     gh = primary_alloc.greenhouse
-    cage = primary_alloc.cage
     bed = primary_alloc.bed
 
     # TC-GH-011: Chặn tạo vụ mùa tại nhà kính đang bảo trì
@@ -454,7 +447,6 @@ def crop_cycle_list(request):
         cycleCode=cycle_code.upper(),
         name=name,
         greenhouse=gh,
-        cage=cage,
         bed=bed,
         crop=crop,
         variety=data.get('variety', ''),
@@ -511,7 +503,6 @@ def crop_cycle_list(request):
         reference_id=str(cycle.id),
         reference_type="CropCycle",
         greenhouse_id=gh,
-        cage_id=cage,
         bed_id=bed
     )
 
@@ -558,6 +549,20 @@ def crop_cycle_detail(request, id):
         old_status = cycle.status
         old_seed_batch = cycle.seedBatch
         old_planted_qty = float(cycle.plantedQuantity or 0)
+
+        # Khóa sửa thông tin kế hoạch/vị trí/giống/số lượng ban đầu nếu vụ trồng đã bắt đầu
+        if old_status != CropCycleStatus.PLANNED.value or getattr(cycle, 'actualStartDate', None) is not None:
+            locked_planning_fields = {
+                'name', 'variety', 'greenhouse', 'bed', 'allocations',
+                'crop', 'seedBatch', 'plantedQuantity', 'targetYield',
+                'yieldUnit', 'plannedStartDate', 'plannedEndDate',
+                'expectedHarvestTime', 'harvestTimeUnit',
+            }
+            if any(k in data for k in locked_planning_fields):
+                raise ApiError(
+                    400,
+                    "Vụ trồng đã bắt đầu canh tác hoặc hoàn tất, không thể chỉnh sửa thông tin kế hoạch, vị trí, giống hoặc số lượng ban đầu."
+                )
 
         # Cập nhật các trường cơ bản
         if 'name' in data and data['name']:
@@ -735,10 +740,6 @@ def crop_cycle_detail(request, id):
             gh_obj = Greenhouse.objects(id=ObjectId(data['greenhouse'])).first()
             if gh_obj:
                 cycle.greenhouse = gh_obj
-        if 'cage' in data and data['cage']:
-            cg_obj = GreenhouseCage.objects(id=ObjectId(data['cage'])).first()
-            if cg_obj:
-                cycle.cage = cg_obj
         if 'bed' in data and data['bed']:
             b_obj = Bed.objects(id=ObjectId(data['bed'])).first()
             if b_obj:
@@ -756,14 +757,12 @@ def crop_cycle_detail(request, id):
                     b_obj = None
                 if not b_obj:
                     continue
-                cg_obj = b_obj.cage
-                gh_obj = cg_obj.greenhouse if cg_obj else None
+                gh_obj = b_obj.greenhouse
                 qty = float(item.get('allocatedQuantity') or item.get('quantity') or 0)
                 area = float(item.get('areaUsed') or b_obj.size or 0)
                 if qty > 0:
                     new_allocs.append(BedAllocation(
                         bed=b_obj,
-                        cage=cg_obj,
                         greenhouse=gh_obj,
                         allocatedQuantity=qty,
                         areaUsed=area,
@@ -871,7 +870,6 @@ def crop_cycle_detail(request, id):
                         reference_id=str(cycle.id),
                         reference_type="CropCycle",
                         greenhouse_id=cycle.greenhouse,
-                        cage_id=cycle.cage,
                         bed_id=cycle.bed
                     )
 
@@ -900,7 +898,6 @@ def crop_cycle_detail(request, id):
                         reference_id=str(cycle.id),
                         reference_type="CropCycle",
                         greenhouse_id=cycle.greenhouse,
-                        cage_id=cycle.cage,
                         bed_id=cycle.bed
                     )
 
@@ -960,7 +957,6 @@ def crop_cycle_detail(request, id):
                         reference_id=str(cycle.id),
                         reference_type="CropCycle",
                         greenhouse_id=cycle.greenhouse,
-                        cage_id=cycle.cage,
                         bed_id=cycle.bed
                     )
 
@@ -1039,7 +1035,6 @@ def crop_cycle_detail(request, id):
                         reference_id=str(cycle.id),
                         reference_type="CropCycle",
                         greenhouse_id=cycle.greenhouse,
-                        cage_id=cycle.cage,
                         bed_id=cycle.bed
                     )
 
@@ -1169,21 +1164,14 @@ def suggest_allocation(request):
         })
 
     gh_id = str(assigned_gh) if assigned_gh else request.GET.get('greenhouse')
-    cage_id = request.GET.get('cage')
 
     query_filter = {"status": "empty"}
-    if cage_id:
-        try:
-            query_filter["cage"] = ObjectId(cage_id)
-        except Exception:
-            pass
-
     empty_beds = list(Bed.objects(**query_filter))
 
-    if gh_id and not cage_id:
+    if gh_id:
         try:
             gh_obj_id = ObjectId(gh_id)
-            empty_beds = [b for b in empty_beds if b.cage and b.cage.greenhouse and b.cage.greenhouse.id == gh_obj_id]
+            empty_beds = [b for b in empty_beds if b.greenhouse and b.greenhouse.id == gh_obj_id]
         except Exception:
             pass
 
@@ -1212,15 +1200,12 @@ def suggest_allocation(request):
         alloc_qty = min(remaining_quantity, max_cap)
         remaining_quantity -= alloc_qty
 
-        cg = b.cage
-        gh = cg.greenhouse if cg else None
+        gh = b.greenhouse
 
         suggested.append({
             "bed": str(b.id),
             "bedName": b.name,
             "bedSize": bed_size,
-            "cage": str(cg.id) if cg else None,
-            "cageName": cg.name if cg else "",
             "greenhouse": str(gh.id) if gh else None,
             "greenhouseName": gh.name if gh else "",
             "density": density,
@@ -1252,8 +1237,8 @@ def record_harvest(request, id):
     TC-CYC-009, TC-CYC-009A, TC-CYC-024:
     Ghi nhận sản lượng thu hoạch thực tế, đánh giá kết quả và hoàn thành vụ mùa.
     """
-    if getattr(request.user, 'role', '') not in ['admin', 'manager', 'staff']:
-        raise ApiError(403, "Yêu cầu quyền Kỹ thuật viên trở lên.")
+    if getattr(request.user, 'role', '') not in ['admin', 'manager']:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền ghi nhận đợt thu hoạch.")
 
     try:
         cycle = CropCycle.objects(id=ObjectId(id)).first()
@@ -1360,8 +1345,8 @@ def record_harvest_batch(request, id):
     TC-HARV-005, TC-HARV-006, TC-HARV-008, TC-HARV-009, TC-HARV-013, TC-HARV-014, TC-HARV-015, TC-HARV-019, TC-HARV-020, TC-HARV-021, TC-HARV-022, TC-HARV-027:
     Ghi nhận một đợt thu hoạch nông sản cho vụ mùa (hỗ trợ nhiều đợt, tính hao hụt, cảnh báo >10%, phân loại A/B/C, ảnh minh chứng, nhân sự).
     """
-    if getattr(request.user, 'role', '') not in ['admin', 'manager', 'staff']:
-        raise ApiError(403, "Yêu cầu quyền Kỹ thuật viên trở lên.")
+    if getattr(request.user, 'role', '') not in ['admin', 'manager']:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền ghi nhận đợt thu hoạch.")
 
     try:
         cycle = CropCycle.objects(id=ObjectId(id)).first()
@@ -1449,8 +1434,8 @@ def record_harvest_batch(request, id):
         bed_obj = cycle.bed
 
     gh_obj = cycle.greenhouse
-    if bed_obj and bed_obj.cage and getattr(bed_obj.cage, 'greenhouse', None):
-        gh_obj = bed_obj.cage.greenhouse
+    if bed_obj and getattr(bed_obj, 'greenhouse', None):
+        gh_obj = bed_obj.greenhouse
 
     # 6. Người phụ trách, người giám sát & đội nhân công (TC-HARV-009, TC-HARV-020)
     responsible_staff = None
@@ -1563,8 +1548,8 @@ def cancel_harvest_batch(request, id, batch_id):
     TC-HARV-016, TC-HARV-023:
     Hủy đợt thu hoạch ghi nhầm số cân kèm lý do bắt buộc và hoàn tác sản lượng vụ mùa.
     """
-    if getattr(request.user, 'role', '') not in ['admin', 'manager', 'staff']:
-        raise ApiError(403, "Yêu cầu quyền Kỹ thuật viên trở lên.")
+    if getattr(request.user, 'role', '') not in ['admin', 'manager']:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền hủy đợt thu hoạch.")
 
     try:
         cycle = CropCycle.objects(id=ObjectId(id)).first()

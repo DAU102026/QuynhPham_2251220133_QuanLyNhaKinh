@@ -4,49 +4,33 @@ import "./MultiBedAllocationTable.css";
 
 /**
  * MultiBedAllocationTable Component
- * Quản lý phân bổ số lượng cây trồng cho Vụ mùa trên nhiều luống/lồng kính
+ * Quản lý phân bổ số lượng cây trồng cho Vụ mùa trên nhiều luống canh tác
  * Tự động tính toán diện tích, mật độ và gợi ý phân bổ thông minh.
  */
 export default function MultiBedAllocationTable({
   allocations = [],
   onChangeAllocations,
   greenhouseId,
-  cageId,
   cropId,
   targetPlantedQuantity = 0,
   availableBeds = [],
-  cages = [],
   showToast,
   busyBedMap = {},
   onPrimaryBedChange,
 }) {
   const [loadingSuggest, setLoadingSuggest] = useState(false);
-  const [filterCage, setFilterCage] = useState(cageId || "all");
   const [onlyEmpty, setOnlyEmpty] = useState(true);
   const [suggestResult, setSuggestResult] = useState(null);
-
-  // Lọc danh sách lồng thuộc nhà kính đang chọn
-  const greenhouseCages = useMemo(() => {
-    if (!greenhouseId) return [];
-    return cages.filter(
-      (c) => (c.greenhouse?._id || c.greenhouse) === greenhouseId
-    );
-  }, [cages, greenhouseId]);
-
-  const ghCageIds = useMemo(() => {
-    return new Set(greenhouseCages.map((c) => String(c._id || c.id)));
-  }, [greenhouseCages]);
 
   // Lọc các luống thuộc nhà kính đang chọn
   const candidateBeds = useMemo(() => {
     return availableBeds.filter((b) => {
-      const bCageId = String(b.cage?._id || b.cage || "");
-      if (!ghCageIds.has(bCageId)) return false;
-      if (filterCage !== "all" && bCageId !== String(filterCage)) return false;
+      const bGhId = String(b.greenhouse?._id || b.greenhouse || "");
+      if (greenhouseId && bGhId !== String(greenhouseId)) return false;
       if (onlyEmpty && b.status !== "empty") return false;
       return true;
     });
-  }, [availableBeds, ghCageIds, filterCage, onlyEmpty]);
+  }, [availableBeds, greenhouseId, onlyEmpty]);
 
   // Map allocations theo bedId để truy xuất O(1)
   const allocMap = useMemo(() => {
@@ -87,13 +71,6 @@ export default function MultiBedAllocationTable({
     return Math.max(10, Math.round(area * currentDensity));
   };
 
-  // Helper tìm tên lồng kính của luống
-  const getBedCageName = (bed) => {
-    const cId = bed.cage?._id || bed.cage;
-    const found = cages.find((c) => String(c._id || c.id) === String(cId));
-    return found?.name || "Lồng kính";
-  };
-
   // 1. GỢI Ý PHÂN BỔ TỰ ĐỘNG
   const handleAutoSuggest = async () => {
     if (!greenhouseId) {
@@ -114,7 +91,6 @@ export default function MultiBedAllocationTable({
         greenhouse: greenhouseId,
       });
       if (cropId) params.append("crop", cropId);
-      if (filterCage !== "all") params.append("cage", filterCage);
 
       const res = await api.get(`/crop-cycle/suggest-allocation?${params.toString()}`);
       const data = res.data;
@@ -130,7 +106,6 @@ export default function MultiBedAllocationTable({
       const newAllocations = data.suggestedAllocations.map((item, idx) => ({
         bed: item.bed,
         bedName: item.bedName,
-        cageName: item.cageName,
         bedAreaM2: item.bedSize || 20,
         allocatedQuantity: item.suggestedQuantity,
         density: item.density,
@@ -190,7 +165,6 @@ export default function MultiBedAllocationTable({
       const newAlloc = {
         bed: bId,
         bedName: bed.name,
-        cageName: getBedCageName(bed),
         bedAreaM2: area,
         allocatedQuantity: defaultQty,
         density: currentDensity,
@@ -280,7 +254,6 @@ export default function MultiBedAllocationTable({
       return {
         bed: String(bed._id || bed.id),
         bedName: bed.name,
-        cageName: getBedCageName(bed),
         bedAreaM2: area,
         allocatedQuantity: allocQty,
         density: currentDensity,
@@ -445,22 +418,6 @@ export default function MultiBedAllocationTable({
       {/* ── BỘ LỌC DANH SÁCH LUỐNG ── */}
       <div className="alloc-filter-strip">
         <div className="strip-group">
-          <label>Lọc theo Lồng kính:</label>
-          <select
-            className="strip-select"
-            value={filterCage}
-            onChange={(e) => setFilterCage(e.target.value)}
-          >
-            <option value="all">Tất cả lồng trong nhà kính ({candidateBeds.length} luống)</option>
-            {greenhouseCages.map((cg) => (
-              <option key={cg._id} value={cg._id}>
-                {cg.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="strip-group">
           <label className="strip-checkbox-label">
             <input
               type="checkbox"
@@ -478,7 +435,7 @@ export default function MultiBedAllocationTable({
           <thead>
             <tr>
               <th style={{ width: "45px", textAlign: "center" }}>Chọn</th>
-              <th>Luống & Lồng kính</th>
+              <th>Luống canh tác</th>
               <th style={{ width: "120px" }}>Diện tích</th>
               <th style={{ width: "120px" }}>Sức chứa max</th>
               <th style={{ width: "190px" }}>Số lượng gieo (Cây)</th>
@@ -525,11 +482,10 @@ export default function MultiBedAllocationTable({
                       />
                     </td>
 
-                    {/* 2. Luống & Lồng */}
+                    {/* 2. Luống canh tác */}
                     <td>
                       <div className="bed-info-cell">
                         <strong className="bed-name">{bed.name}</strong>
-                        <span className="bed-cage-tag">› {getBedCageName(bed)}</span>
                         {isBedBusy ? (
                           <span
                             className="bed-status-chip planted"

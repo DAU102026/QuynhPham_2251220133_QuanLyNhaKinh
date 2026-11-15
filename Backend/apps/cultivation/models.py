@@ -142,7 +142,6 @@ class BedAllocation(EmbeddedDocument):
     meta = {'strict': False}
 
     bed = ReferenceField('Bed', required=True)
-    cage = ReferenceField('GreenhouseCage', required=True)
     greenhouse = ReferenceField('Greenhouse', required=True)
 
     allocatedQuantity = FloatField(required=True, min_value=1)
@@ -164,7 +163,6 @@ class CropCycle(Document):
             'status',
             'crop',
             'greenhouse',
-            'cage',
             'bed',
             'plannedStartDate',
             '-createdAt',
@@ -176,7 +174,6 @@ class CropCycle(Document):
     cycleCode = StringField(required=True, unique=True)
     name = StringField(required=True)
     greenhouse = ReferenceField('Greenhouse', default=None)
-    cage = ReferenceField('GreenhouseCage', default=None)
     bed = ReferenceField('Bed', default=None)
     crop = ReferenceField('Vegetable', required=True)
     variety = StringField(default="")
@@ -240,8 +237,6 @@ class CropCycle(Document):
             primary = self.allocations[0]
             if not self.bed or self.bed != primary.bed:
                 self.bed = primary.bed
-            if not self.cage or self.cage != primary.cage:
-                self.cage = primary.cage
             if not self.greenhouse or self.greenhouse != primary.greenhouse:
                 self.greenhouse = primary.greenhouse
         self.updatedAt = datetime.datetime.utcnow()
