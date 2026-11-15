@@ -11,7 +11,7 @@ from common.serializers import mongo_to_dict
 from common.upload import upload_image_to_cloudinary
 from common.realtime import broadcast
 from common.enums import BedStatus, GrowthStatus, PestStatus, GrowthStage, UserRole
-from apps.greenhouses.models import Bed, GreenhouseCage
+from apps.greenhouses.models import Bed, Greenhouse
 from apps.cultivation.models import Vegetable
 from apps.greenhouses.notifications import notify_bed_change
 
@@ -30,22 +30,16 @@ def bed_list(request):
         query = request.GET
         filter_dict = {}
 
+        # ── Hỗ trợ lọc trực tiếp theo Nhà Kính (Greenhouse) ──
+        gh_param = query.get('greenhouse') or query.get('greenhouseId')
+        target_gh = None
         if assigned_gh:
-            valid_cages = list(GreenhouseCage.objects(greenhouse=ObjectId(assigned_gh)).scalar('id'))
-            if query.get('cage'):
-                req_cage = ObjectId(query.get('cage'))
-                if req_cage in valid_cages:
-                    filter_dict['cage'] = req_cage
-                else:
-                    return Response({
-                        "success": True,
-                        "data": [],
-                        "totalCount": 0
-                    })
-            else:
-                filter_dict['cage__in'] = valid_cages
-        elif query.get('cage'):
-            filter_dict['cage'] = ObjectId(query.get('cage'))
+            target_gh = ObjectId(assigned_gh)
+        elif gh_param and ObjectId.is_valid(gh_param):
+            target_gh = ObjectId(gh_param)
+
+        if target_gh:
+            filter_dict['greenhouse'] = target_gh
 
         if query.get('status'):
             filter_dict['status'] = query.get('status')
@@ -56,9 +50,9 @@ def bed_list(request):
 
         name = query.get('name')
         if name:
-            qs = Bed.objects(name__icontains=name, **filter_dict)
-        else:
-            qs = Bed.objects(**filter_dict)
+            filter_dict['name__icontains'] = name
+
+        qs = Bed.objects(**filter_dict)
 
         total_count = qs.count()
         page = int(query.get('page', 1))
@@ -79,48 +73,47 @@ def bed_list(request):
         raise ApiError(403, "Bạn không có quyền tạo luống canh tác.")
     data = request.data
     name = data.get('name', '').strip()
-    cage_id = data.get('cage')
-    if not name or not cage_id:
-        raise ApiError(400, "Vui lòng cung cấp tên luống và ID lồng kính.")
+    gh_id = data.get('greenhouse') or data.get('greenhouseId')
 
-    cage = GreenhouseCage.objects(id=ObjectId(cage_id)).first()
-    if not cage:
-        raise ApiError(404, "Không tìm thấy lồng kính.")
+    if not name:
+        raise ApiError(400, "Vui lòng cung cấp tên luống.")
+    if not gh_id:
+        raise ApiError(400, "Vui lòng cung cấp ID nhà kính.")
 
-    # TC-BED-NAME: Kiểm tra trùng tên luống trong cùng lồng kính
-    if Bed.objects(cage=cage.id, name__iexact=name).first():
-        raise ApiError(400, f'Tên luống "{name}" đã tồn tại. Vui lòng chọn tên khác.')
+    greenhouse = None
+    if gh_id and ObjectId.is_valid(str(gh_id)):
+        greenhouse = Greenhouse.objects(id=ObjectId(str(gh_id))).first()
 
-    # BR-BED-005: Kiểm tra giới hạn 200 luống canh tác trong 1 lồng kính
-    cage_bed_count = Bed.objects(cage=cage.id).count()
-    if cage_bed_count >= 200:
-        raise ApiError(400, f"Lồng kính '{cage.name}' đã đạt giới hạn tối đa 200 luống canh tác (LIMIT_BEDS_PER_CAGE=200).")
+    if not greenhouse:
+        raise ApiError(404, "Không tìm thấy nhà kính trực thuộc.")
+
+    # Kiểm tra trùng tên luống trong cùng nhà kính
+    dup_filter = {'name__iexact': name, 'greenhouse': greenhouse.id}
+
+    if Bed.objects(**dup_filter).first():
+        raise ApiError(400, f'Tên luống "{name}" đã tồn tại trong nhà kính này. Vui lòng chọn tên khác.')
+
+    # Kiểm tra giới hạn 200 luống canh tác trong 1 nhà kính
+    gh_bed_count = Bed.objects(greenhouse=greenhouse.id).count()
+    if gh_bed_count >= 200:
+        raise ApiError(400, f"Nhà kính '{greenhouse.name}' đã đạt giới hạn tối đa 200 luống canh tác.")
 
     assigned_gh = get_user_assigned_greenhouse_id(request.user)
     if assigned_gh is not None:
-        cage_gh = getattr(cage, 'greenhouse', None)
-        cage_gh_id = getattr(cage_gh, 'id', cage_gh) if cage_gh else None
-        if assigned_gh is False or str(assigned_gh) != str(cage_gh_id):
+        if assigned_gh is False or str(assigned_gh) != str(greenhouse.id):
             raise ApiError(403, "Bạn chỉ có thể tạo luống trong nhà kính được phân công.")
 
     length_val = float(data.get('length')) if data.get('length') not in [None, ''] else None
     width_val = float(data.get('width')) if data.get('width') not in [None, ''] else None
     size_val = float(data.get('size')) if data.get('size') not in [None, ''] else (round(length_val * width_val, 2) if length_val and width_val else None)
 
-    # TC-BED-019: Kiểm soát diện tích luống so với diện tích khả dụng của lồng/nhà kính
+    # Kiểm soát diện tích luống so với diện tích khả dụng của nhà kính
     if size_val is not None:
         if size_val <= 0:
             raise ApiError(400, "Diện tích luống phải là số dương lớn hơn 0.")
-        if getattr(cage, 'area', None) and float(cage.area) > 0:
-            cage_area = float(cage.area)
-            existing_beds_size = sum(float(b.size or 0) for b in Bed.objects(cage=cage.id))
-            if existing_beds_size + size_val > cage_area:
-                total_proj = int(existing_beds_size + size_val) if (existing_beds_size + size_val).is_integer() else round(existing_beds_size + size_val, 2)
-                max_avail = int(cage_area) if cage_area.is_integer() else round(cage_area, 2)
-                raise ApiError(400, f"Tổng diện tích luống dự kiến là {total_proj} m², vượt quá diện tích khả dụng của lồng là {max_avail} m².")
-        elif getattr(cage, 'greenhouse', None) and getattr(cage.greenhouse, 'area', None) and float(cage.greenhouse.area) > 0:
-            gh_area = float(cage.greenhouse.area)
-            existing_beds_size = sum(float(b.size or 0) for b in Bed.objects(cage=cage.id))
+        if getattr(greenhouse, 'area', None) and float(greenhouse.area) > 0:
+            gh_area = float(greenhouse.area)
+            existing_beds_size = sum(float(b.size or 0) for b in Bed.objects(greenhouse=greenhouse.id))
             if existing_beds_size + size_val > gh_area:
                 total_proj = int(existing_beds_size + size_val) if (existing_beds_size + size_val).is_integer() else round(existing_beds_size + size_val, 2)
                 max_avail = int(gh_area) if gh_area.is_integer() else round(gh_area, 2)
@@ -182,7 +175,7 @@ def bed_list(request):
 
     bed = Bed(
         name=name,
-        cage=cage,
+        greenhouse=greenhouse,
         size=size_val,
         length=length_val,
         width=width_val,
@@ -218,12 +211,12 @@ def bed_list(request):
         bed.bedCode = data.get('bedCode', f"BED-{str(bed.id)[-6:].upper()}").strip()
         bed.save()
 
-    cage.beds.append(bed)
-    cage.save()
+    if greenhouse:
+        Greenhouse.objects(id=greenhouse.id).update(add_to_set__beds=bed)
 
     data_dict = mongo_to_dict(bed)
     broadcast("bed_created", data_dict)
-    notify_bed_change("create", bed, request.user, cage=cage)
+    notify_bed_change("create", bed, request.user, greenhouse=greenhouse)
 
     return Response({
         "success": True,
@@ -244,10 +237,8 @@ def bed_detail(request, bedid):
 
     assigned_gh = get_user_assigned_greenhouse_id(request.user)
     if assigned_gh is not None:
-        cage = getattr(bed, 'cage', None)
-        cage_gh = getattr(cage, 'greenhouse', None) if cage else None
-        cage_gh_id = getattr(cage_gh, 'id', cage_gh) if cage_gh else None
-        if assigned_gh is False or str(assigned_gh) != str(cage_gh_id):
+        target_gh_id = getattr(bed.greenhouse, 'id', bed.greenhouse) if bed.greenhouse else None
+        if assigned_gh is False or str(assigned_gh) != str(target_gh_id):
             raise ApiError(403, "Bạn không có quyền truy cập luống này.")
 
     if request.method == 'GET':
@@ -267,8 +258,10 @@ def bed_detail(request, bedid):
             if not new_name:
                 raise ApiError(400, "Vui lòng nhập tên luống.")
             if new_name.lower() != bed.name.lower():
-                target_cage_id = bed.cage.id if bed.cage else None
-                if target_cage_id and Bed.objects(cage=target_cage_id, name__iexact=new_name, id__ne=bed.id).first():
+                dup_q = {'name__iexact': new_name, 'id__ne': bed.id}
+                if bed.greenhouse:
+                    dup_q['greenhouse'] = bed.greenhouse.id
+                if Bed.objects(**dup_q).first():
                     raise ApiError(400, f'Tên luống "{new_name}" đã tồn tại. Vui lòng chọn tên khác.')
             bed.name = new_name
 
@@ -372,17 +365,15 @@ def bed_detail(request, bedid):
         if 'pestStatus' in data:
             if not PestStatus.has_value(data['pestStatus']):
                 raise ApiError(400, f"Tình trạng sâu bệnh không hợp lệ. Cho phép: {', '.join(PestStatus.values)}")
-        if 'cage' in data or 'cageId' in data:
-            new_cage_id = data.get('cage') or data.get('cageId')
-            if new_cage_id and ObjectId.is_valid(str(new_cage_id)):
-                target_cage = GreenhouseCage.objects(id=ObjectId(str(new_cage_id))).first()
-                if target_cage and (not bed.cage or str(bed.cage.id) != str(target_cage.id)):
-                    if bed.cage:
-                        GreenhouseCage.objects(id=bed.cage.id).update(pull__beds=bed)
-                    bed.cage = target_cage
-                    if bed not in target_cage.beds:
-                        target_cage.beds.append(bed)
-                        target_cage.save()
+        if 'greenhouse' in data or 'greenhouseId' in data:
+            new_gh_id = data.get('greenhouse') or data.get('greenhouseId')
+            if new_gh_id and ObjectId.is_valid(str(new_gh_id)):
+                target_gh = Greenhouse.objects(id=ObjectId(str(new_gh_id))).first()
+                if target_gh and (not bed.greenhouse or str(bed.greenhouse.id) != str(target_gh.id)):
+                    if bed.greenhouse:
+                        Greenhouse.objects(id=bed.greenhouse.id).update(pull__beds=bed)
+                    bed.greenhouse = target_gh
+                    Greenhouse.objects(id=target_gh.id).update(add_to_set__beds=bed)
 
         if 'bedCode' in data:
             bed.bedCode = data['bedCode'].strip() if data['bedCode'] else None
@@ -489,21 +480,21 @@ def bed_detail(request, bedid):
 
         old_name = bed.name
         old_code = bed.bedCode
-        cage_obj = bed.cage
+        gh_obj = bed.greenhouse
         try:
             bed_obj_id = ObjectId(bedid)
             from bson.dbref import DBRef
-            GreenhouseCage.objects().update(pull__beds=bed)
-            GreenhouseCage._get_collection().update_many(
+            Greenhouse.objects().update(pull__beds=bed)
+            Greenhouse._get_collection().update_many(
                 {},
                 {"$pull": {"beds": {"$in": [bed_obj_id, DBRef("beds", bed_obj_id)]}}}
             )
         except Exception:
-            if bed.cage:
-                GreenhouseCage.objects(id=bed.cage.id).update(pull__beds=bed)
+            if bed.greenhouse:
+                Greenhouse.objects(id=bed.greenhouse.id).update(pull__beds=bed)
         bed.delete()
         broadcast("bed_deleted", {"id": str(bedid)})
-        notify_bed_change("delete", bed, request.user, cage=cage_obj, old_name=old_name, old_code=old_code)
+        notify_bed_change("delete", bed, request.user, greenhouse=gh_obj, old_name=old_name, old_code=old_code)
         return Response({
             "success": True,
             "message": "Xóa luống thành công"

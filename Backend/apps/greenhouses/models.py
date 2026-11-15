@@ -17,17 +17,17 @@ class Bed(Document):
         'auto_create_index': True,
         'strict': False,
         'indexes': [
-            'cage',
+            'greenhouse',
             'status',
             'growthStatus',
             'growthStage',
             'pestStatus',
-            ('cage', 'status'),
+            ('greenhouse', 'status'),
         ]
     }
 
     name = StringField(required=True)
-    cage = ReferenceField('GreenhouseCage', required=True)
+    greenhouse = ReferenceField('Greenhouse', default=None)
     image = StringField(default=None)
     bedCode = StringField(default=None)
     size = FloatField(default=None)
@@ -76,29 +76,6 @@ class Bed(Document):
     def clean(self):
         self.updatedAt = datetime.datetime.utcnow()
 
-class GreenhouseCage(Document):
-    meta = {
-        'collection': 'greenhousecages',
-        'auto_create_index': True,
-        'strict': False,
-        'indexes': [
-            'greenhouse',
-            ('greenhouse', 'name'),
-        ]
-    }
-
-    name = StringField(required=True)
-    image = StringField(default=None)
-    area = FloatField(default=None)
-    greenhouse = ReferenceField('Greenhouse', default=None)
-    beds = ListField(ReferenceField('Bed'), default=list)
-
-    createdAt = DateTimeField(default=datetime.datetime.utcnow)
-    updatedAt = DateTimeField(default=datetime.datetime.utcnow)
-
-    def clean(self):
-        self.updatedAt = datetime.datetime.utcnow()
-
 class Greenhouse(Document):
     meta = {
         'collection': 'greenhouses',
@@ -115,7 +92,7 @@ class Greenhouse(Document):
     image = StringField(default=None)
     operator = ListField(ReferenceField('User'), default=list)
     supervisor = ReferenceField('User', default=None)
-    cages = ListField(ReferenceField('GreenhouseCage'), default=list)
+    beds = ListField(ReferenceField('Bed'), default=list)
     area = FloatField(default=1200.0)
     
     # Trạng thái vận hành & bảo trì (ACTIVE / MAINTENANCE)
@@ -133,8 +110,8 @@ class Greenhouse(Document):
     updatedAt = DateTimeField(default=datetime.datetime.utcnow)
 
     @property
-    def numberOfCages(self):
-        return len(self.cages) if self.cages else 0
+    def numberOfBeds(self):
+        return len(self.beds) if self.beds else 0
 
     def clean(self):
         self.updatedAt = datetime.datetime.utcnow()

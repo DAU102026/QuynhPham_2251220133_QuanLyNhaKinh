@@ -5,7 +5,10 @@ import useRealtime from "../hooks/useRealtime";
 import usePermission from "../hooks/usePermission";
 import LoadingButton from "../components/common/LoadingButton";
 import LocationPickerMap from "../components/common/LocationPickerMap";
+import Pagination, { paginateItems } from "../components/common/Pagination";
 import "./GreenhousePage.css";
+
+const GH_PAGE_SIZE = 10;
 
 const removeVietnameseTones = (str) => {
   if (!str) return "";
@@ -33,7 +36,6 @@ const emptyForm = {
   soilType: "Loamy",
   substrateType: "Đất thịt màu mỡ (Loamy)",
   greenhouseId: "",
-  cageId: "",
   cropId: "",
   status: "ACTIVE",
   maintenanceReason: "",
@@ -124,7 +126,6 @@ export default function GreenhousePage() {
   const { isManagerOrHigher, isStaffOrHigher, role } = usePermission();
 
   const [greenhouses, setGreenhouses] = useState([]);
-  const [cages, setCages] = useState([]);
   const [beds, setBeds] = useState([]);
   const [crops, setCrops] = useState([]);
   const [cropCycles, setCropCycles] = useState([]);
@@ -132,16 +133,17 @@ export default function GreenhousePage() {
 
   // Selections
   const [selectedGreenhouse, setSelectedGreenhouse] = useState(null);
-  const [selectedCage, setSelectedCage] = useState(null);
   const [selectedBed, setSelectedBed] = useState(null);
 
   // View state
   const [activeTab, setActiveTab] = useState("explorer"); // 'explorer' | 'facilities' | 'all_beds'
   const [searchQuery, setSearchQuery] = useState("");
   const [bedStatusFilter, setBedStatusFilter] = useState("all");
+  const [facilitiesPage, setFacilitiesPage] = useState(1);
+  const [allBedsPage, setAllBedsPage] = useState(1);
 
   // Modal & Form state
-  const [modalType, setModalType] = useState(null); // 'greenhouse' | 'cage' | 'bed' | 'crop' | 'assign' | 'delete' | 'edit_greenhouse' | 'edit_cage' | 'edit_bed' | 'bed_detail'
+  const [modalType, setModalType] = useState(null); // 'greenhouse' | 'bed' | 'crop' | 'assign' | 'delete' | 'edit_greenhouse' | 'edit_bed' | 'bed_detail'
   const [deleteTarget, setDeleteTarget] = useState(null); // { type, id, name }
   const [editTarget, setEditTarget] = useState(null); // { type, item }
   const [detailBed, setDetailBed] = useState(null); // Selected bed object for detail modal
@@ -153,7 +155,6 @@ export default function GreenhousePage() {
   const [editBedForm, setEditBedForm] = useState({
     name: "",
     bedCode: "",
-    cageId: "",
     size: "",
     length: "",
     width: "",
@@ -246,9 +247,8 @@ export default function GreenhousePage() {
     };
 
     try {
-      const [greenhouseData, cageData, bedData, cropData, cycleData, userData] = await Promise.all([
+      const [greenhouseData, bedData, cropData, cycleData, userData] = await Promise.all([
         read("/greenhouse"),
-        read("/greenhousecage?limit=200"),
         read("/bed?limit=300"),
         read("/crop?limit=200"),
         read("/crop-cycle?limit=300"),
@@ -256,7 +256,6 @@ export default function GreenhousePage() {
       ]);
 
       setGreenhouses(greenhouseData);
-      setCages(cageData);
       setBeds(bedData);
       setCrops(cropData);
       setCropCycles(cycleData);
@@ -269,14 +268,6 @@ export default function GreenhousePage() {
         }
         return greenhouseData.length > 0 ? greenhouseData[0] : null;
       });
-
-      // Preserve and refresh selectedCage with newest attributes (including updated image)
-      setSelectedCage((current) => {
-        if (current && cageData.some((item) => (item._id || item.id) === (current._id || current.id))) {
-          return cageData.find((item) => (item._id || item.id) === (current._id || current.id));
-        }
-        return current;
-      });
     } catch (err) {
       console.error("Error loading greenhouse system data", err);
     } finally {
@@ -288,7 +279,7 @@ export default function GreenhousePage() {
     loadData(true);
   }, []);
 
-  useRealtime(() => loadData(false), ["greenhouse", "cage", "bed", "crop"]);
+  useRealtime(() => loadData(false), ["greenhouse", "bed", "crop"]);
 
   // Auto-dismiss toast
   useEffect(() => {
@@ -298,19 +289,13 @@ export default function GreenhousePage() {
   }, [toast]);
 
   // Derived filtered entities
-  const greenhouseCages = useMemo(() => {
+  const greenhouseBeds = useMemo(() => {
     if (!selectedGreenhouse) return [];
-    return cages.filter(
-      (cage) => (cage.greenhouse?._id || cage.greenhouse) === selectedGreenhouse._id
-    );
-  }, [selectedGreenhouse, cages]);
-
-  const cageBeds = useMemo(() => {
-    if (!selectedCage) return [];
-    return beds.filter(
-      (bed) => (bed.cage?._id || bed.cage) === selectedCage._id
-    );
-  }, [selectedCage, beds]);
+    return beds.filter((bed) => {
+      const ghId = bed.greenhouse?._id || bed.greenhouse;
+      return Boolean(ghId && String(ghId) === String(selectedGreenhouse._id));
+    });
+  }, [selectedGreenhouse, beds]);
 
   // KPIs
   const totalBedsCount = beds.length;
@@ -405,10 +390,10 @@ export default function GreenhousePage() {
 
   // Open modals with pre-set context
   const openModal = (type, extraContext = {}) => {
-    if ((type === "greenhouse" || type === "cage") && !isManagerOrHigher) {
+    if (type === "greenhouse" && !isManagerOrHigher) {
       setToast({
         type: "error",
-        message: "Bạn cần quyền Quản lý hoặc Quản trị viên để tạo cơ sở nhà kính hoặc lồng.",
+        message: "Bạn cần quyền Quản lý hoặc Quản trị viên để tạo cơ sở nhà kính.",
       });
       return;
     }
@@ -420,12 +405,12 @@ export default function GreenhousePage() {
       return;
     }
     if (type === "bed") {
-      const targetCageId = extraContext.cageId || selectedCage?._id || greenhouseCages[0]?._id;
-      const targetCageBeds = beds.filter((b) => (b.cage?._id || b.cage?.id || b.cage) === targetCageId);
-      if (targetCageBeds.length >= 200) {
+      const targetGhId = extraContext.greenhouseId || selectedGreenhouse?._id || greenhouses[0]?._id;
+      const targetGhBeds = beds.filter((b) => (b.greenhouse?._id || b.greenhouse) === targetGhId);
+      if (targetGhBeds.length >= 200) {
         setToast({
           type: "error",
-          message: "Lồng kính này đã đạt giới hạn tối đa 200 luống canh tác.",
+          message: "Nhà kính này đã đạt giới hạn tối đa 200 luống canh tác.",
         });
         return;
       }
@@ -434,8 +419,7 @@ export default function GreenhousePage() {
     setFormErrors({});
     setForm({
       ...emptyForm,
-      greenhouseId: selectedGreenhouse?._id || greenhouses[0]?._id || "",
-      cageId: selectedCage?._id || greenhouseCages[0]?._id || "",
+      greenhouseId: extraContext.greenhouseId || selectedGreenhouse?._id || greenhouses[0]?._id || "",
       ...extraContext,
     });
     setImage(null);
@@ -490,10 +474,10 @@ export default function GreenhousePage() {
 
   // Open Edit Modals
   const openEditModal = (type, item) => {
-    if ((type === "greenhouse" || type === "cage") && !isManagerOrHigher) {
+    if (type === "greenhouse" && !isManagerOrHigher) {
       setToast({
         type: "error",
-        message: "Bạn cần quyền Quản lý hoặc Quản trị viên để chỉnh sửa thông tin nhà kính/lồng.",
+        message: "Bạn cần quyền Quản lý hoặc Quản trị viên để chỉnh sửa thông tin nhà kính.",
       });
       return;
     }
@@ -524,13 +508,6 @@ export default function GreenhousePage() {
         supervisor: supId,
       });
       setModalType("edit_greenhouse");
-    } else if (type === "cage") {
-      setForm({
-        ...emptyForm,
-        name: item.name || "",
-        greenhouseId: item.greenhouse?._id || item.greenhouse || selectedGreenhouse?._id || "",
-      });
-      setModalType("edit_cage");
     } else if (type === "bed") {
       openBedDetail(item);
       setDetailTab("edit");
@@ -547,12 +524,12 @@ export default function GreenhousePage() {
     const activeCycle = isPlanted ? activeCyclesByBed[bed._id || bed.id] : null;
     const mergedCrops = getBedCrops(bed, activeCycle);
     const initialCrops = mergedCrops.map((c) => (typeof c === "object" ? (c._id || c.id) : c)).filter(Boolean);
-    const cageIdVal = bed.cage?._id || bed.cage?.id || bed.cage || selectedCage?._id || "";
+    const ghIdVal = bed.greenhouse?._id || bed.greenhouse?.id || bed.greenhouse || selectedGreenhouse?._id || "";
     const initialStage = (bed.growthStage && bed.growthStage !== "none" ? bed.growthStage : (activeCycle?.stage || (isPlanted ? "phat_trien" : "none")));
     setEditBedForm({
       name: bed.name || "",
       bedCode: bed.bedCode || `BED-${String(bed._id || bed.id).slice(-6).toUpperCase()}`,
-      cageId: cageIdVal,
+      greenhouseId: ghIdVal,
       size: bed.size ?? "",
       length: bed.length ?? "",
       width: bed.width ?? "",
@@ -583,12 +560,12 @@ export default function GreenhousePage() {
       const activeCycle = isPlanted ? activeCyclesByBed[detailBed._id || detailBed.id] : null;
       const mergedCrops = getBedCrops(detailBed, activeCycle);
       const initialCrops = mergedCrops.map((c) => (typeof c === "object" ? (c._id || c.id) : c)).filter(Boolean);
-      const cageIdVal = detailBed.cage?._id || detailBed.cage?.id || detailBed.cage || selectedCage?._id || "";
+      const ghIdVal = detailBed.greenhouse?._id || detailBed.greenhouse?.id || detailBed.greenhouse || selectedGreenhouse?._id || "";
       const initialStage = (detailBed.growthStage && detailBed.growthStage !== "none" ? detailBed.growthStage : (activeCycle?.stage || (isPlanted ? "phat_trien" : "none")));
       setEditBedForm({
         name: detailBed.name || "",
         bedCode: detailBed.bedCode || `BED-${String(detailBed._id || detailBed.id).slice(-6).toUpperCase()}`,
-        cageId: cageIdVal,
+        greenhouseId: ghIdVal,
         size: detailBed.size ?? "",
         length: detailBed.length ?? "",
         width: detailBed.width ?? "",
@@ -657,7 +634,7 @@ export default function GreenhousePage() {
     const formData = new FormData();
     formData.append("name", editBedForm.name.trim());
     if (editBedForm.bedCode) formData.append("bedCode", editBedForm.bedCode.trim());
-    if (editBedForm.cageId) formData.append("cage", editBedForm.cageId);
+    if (editBedForm.greenhouseId) formData.append("greenhouse", editBedForm.greenhouseId);
     if (editBedForm.size !== "" && editBedForm.size !== null) formData.append("size", editBedForm.size);
     if (editBedForm.length !== "" && editBedForm.length !== null) formData.append("length", editBedForm.length);
     if (editBedForm.width !== "" && editBedForm.width !== null) formData.append("width", editBedForm.width);
@@ -876,36 +853,6 @@ export default function GreenhousePage() {
             image: updatedGH?.image !== undefined ? updatedGH.image : prev.image,
           }));
         }
-      } else if (modalType === "cage") {
-        const ghId = form.greenhouseId || selectedGreenhouse?._id;
-        if (!ghId) throw new Error("Chưa chọn nhà kính trực thuộc.");
-        formData.append("greenhouse", ghId);
-        const res = await api.post("/greenhousecage", formData);
-        const newCage = res.data?.data;
-        if (newCage) {
-          setCages((prev) => [...prev, newCage]);
-          if (!selectedCage && (newCage.greenhouse?._id || newCage.greenhouse) === selectedGreenhouse?._id) {
-            setSelectedCage(newCage);
-          }
-        }
-        setToast({ type: "success", message: `Đã tạo lồng kính "${form.name}" thành công!` });
-      } else if (modalType === "edit_cage") {
-        if (form.greenhouseId) formData.append("greenhouse", form.greenhouseId);
-        const res = await api.put(`/greenhousecage/${editTarget.item._id}`, formData);
-        const updatedCage = res.data?.data;
-        if (updatedCage) {
-          setCages((prev) =>
-            prev.map((c) => ((c._id || c.id) === (updatedCage._id || updatedCage.id) ? { ...c, ...updatedCage } : c))
-          );
-        }
-        setToast({ type: "success", message: `Đã cập nhật lồng kính "${form.name}" thành công!` });
-        if (selectedCage?._id === editTarget.item._id) {
-          setSelectedCage((prev) => ({
-            ...prev,
-            name: form.name.trim(),
-            image: updatedCage?.image !== undefined ? updatedCage.image : prev.image,
-          }));
-        }
       } else if (modalType === "bed") {
         if (form.status === "planted") {
           setToast({
@@ -915,18 +862,18 @@ export default function GreenhousePage() {
           setSaving(false);
           return;
         }
-        const cageId = form.cageId || selectedCage?._id;
-        if (!cageId) throw new Error("Chưa chọn lồng kính trực thuộc.");
-        const targetCageBeds = beds.filter((b) => (b.cage?._id || b.cage?.id || b.cage) === cageId);
-        if (targetCageBeds.length >= 200) {
+        const ghId = form.greenhouseId || selectedGreenhouse?._id;
+        if (!ghId) throw new Error("Chưa chọn nhà kính trực thuộc.");
+        const targetGhBeds = beds.filter((b) => (b.greenhouse?._id || b.greenhouse) === ghId);
+        if (targetGhBeds.length >= 200) {
           setToast({
             type: "error",
-            message: "Lồng kính này đã đạt giới hạn tối đa 200 luống canh tác.",
+            message: "Nhà kính này đã đạt giới hạn tối đa 200 luống canh tác.",
           });
           setSaving(false);
           return;
         }
-        formData.append("cage", cageId);
+        formData.append("greenhouse", ghId);
         if (form.length) formData.append("length", form.length);
         if (form.width) formData.append("width", form.width);
         formData.append("size", form.size || "0");
@@ -1156,12 +1103,6 @@ export default function GreenhousePage() {
           });
         }
         setToast({ type: "success", message: `Đã xóa nhà kính "${name}".` });
-      } else if (type === "cage") {
-        await api.delete(`/greenhousecage/${id}`);
-        setCages((prev) => prev.filter((c) => (c._id || c.id) !== id));
-        setBeds((prev) => prev.filter((b) => (b.cage?._id || b.cage?.id || b.cage) !== id));
-        if (selectedCage?._id === id) setSelectedCage(null);
-        setToast({ type: "success", message: `Đã xóa lồng kính "${name}".` });
       } else if (type === "bed") {
         await api.delete(`/bed/${id}`);
         setBeds((prev) => prev.filter((b) => (b._id || b.id) !== id));
@@ -1209,6 +1150,14 @@ export default function GreenhousePage() {
     );
   }, [greenhouses, searchQuery]);
 
+  useEffect(() => {
+    setFacilitiesPage(1);
+  }, [activeTab, searchQuery]);
+
+  useEffect(() => {
+    setAllBedsPage(1);
+  }, [activeTab, searchQuery, bedStatusFilter]);
+
   return (
     <div className="gh-page-container">
       {/* ── HEADER BANNER ── */}
@@ -1220,7 +1169,7 @@ export default function GreenhousePage() {
           <h1 className="gh-banner-title">Quản lý Nhà Kính & Luống Canh Tác</h1>
           <p className="gh-banner-desc">
             Quy hoạch và theo dõi hạ tầng nông nghiệp công nghệ cao theo chuỗi phân cấp:
-            Nhà kính ➔ Khu vực lồng màng ➔ Luống đất ➔ Cây trồng & Vụ mùa.
+            Nhà kính ➔ Luống đất ➔ Cây trồng & Vụ mùa.
           </p>
         </div>
 
@@ -1234,22 +1183,12 @@ export default function GreenhousePage() {
               <span>+</span> Thêm Nhà Kính
             </button>
           )}
-          {isManagerOrHigher && (
-            <button
-              type="button"
-              className="gh-btn-ghost"
-              onClick={() => openModal("cage")}
-              disabled={!greenhouses.length}
-            >
-              <span>+</span> Thêm Lồng Màng
-            </button>
-          )}
           {isStaffOrHigher && (
             <button
               type="button"
               className="gh-btn-ghost"
               onClick={() => openModal("bed")}
-              disabled={!cages.length}
+              disabled={!greenhouses.length}
             >
               <span>+</span> Thêm Luống Đất
             </button>
@@ -1287,11 +1226,11 @@ export default function GreenhousePage() {
         </div>
 
         <div className="gh-kpi-card">
-          <div className="gh-kpi-icon blue">▦</div>
+          <div className="gh-kpi-icon blue">🌱</div>
           <div className="gh-kpi-body">
-            <span className="gh-kpi-label">Lồng / Nhà Màng</span>
-            <span className="gh-kpi-value">{cages.length}</span>
-            <span className="gh-kpi-sub">Phân khu cách ly IPM</span>
+            <span className="gh-kpi-label">Luống Đang Trồng</span>
+            <span className="gh-kpi-value">{plantedBedsCount}</span>
+            <span className="gh-kpi-sub">Đang canh tác phát triển</span>
           </div>
         </div>
 
@@ -1362,7 +1301,7 @@ export default function GreenhousePage() {
       {/* ── BREADCRUMB EXPLORER HELPER ── */}
       {activeTab === "explorer" && (
         <div className="gh-breadcrumb-bar">
-          <span className="gh-crumb-item" onClick={() => setSelectedGreenhouse(greenhouses[0] || null)}>
+          <span className="gh-crumb-item" onClick={() => { setSelectedGreenhouse(greenhouses[0] || null); setSelectedBed(null); }}>
             🏡 Tất cả Nhà kính
           </span>
           {selectedGreenhouse && (
@@ -1371,22 +1310,10 @@ export default function GreenhousePage() {
               <span
                 className="gh-crumb-item"
                 onClick={() => {
-                  setSelectedCage(null);
                   setSelectedBed(null);
                 }}
               >
                 {selectedGreenhouse.name}
-              </span>
-            </>
-          )}
-          {selectedCage && (
-            <>
-              <span className="gh-crumb-sep">›</span>
-              <span
-                className="gh-crumb-item"
-                onClick={() => setSelectedBed(null)}
-              >
-                {selectedCage.name}
               </span>
             </>
           )}
@@ -1436,9 +1363,10 @@ export default function GreenhousePage() {
                 </div>
               )}
               {filteredGreenhouses.map((gh) => {
-                const ghCageCount = cages.filter(
-                  (c) => (c.greenhouse?._id || c.greenhouse) === gh._id
-                ).length;
+                const ghBedCount = beds.filter((b) => {
+                  const bGhId = b.greenhouse?._id || b.greenhouse;
+                  return Boolean(bGhId && String(bGhId) === String(gh._id));
+                }).length;
                 const isSelected = selectedGreenhouse?._id === gh._id;
 
                 return (
@@ -1447,7 +1375,6 @@ export default function GreenhousePage() {
                     className={`gh-item-card ${isSelected ? "selected" : ""}`}
                     onClick={() => {
                       setSelectedGreenhouse(gh);
-                      setSelectedCage(null);
                       setSelectedBed(null);
                     }}
                   >
@@ -1458,7 +1385,37 @@ export default function GreenhousePage() {
                     )}
                     <div className="gh-item-info">
                       <div className="gh-item-title-row">
-                        <span className="gh-item-name">{gh.name}</span>
+                        <span className="gh-item-name" title={gh.name}>{gh.name}</span>
+                        {isManagerOrHigher && (
+                          <div className="gh-card-quick-actions" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className="gh-icon-btn"
+                              title={gh.status === "MAINTENANCE" ? "Kích hoạt lại nhà kính" : "Chuyển sang bảo trì"}
+                              onClick={() => handleToggleMaintenance(gh)}
+                            >
+                              {gh.status === "MAINTENANCE" ? "🟢" : "🟠"}
+                            </button>
+                            <button
+                              type="button"
+                              className="gh-icon-btn gh-icon-btn-edit"
+                              title="Chỉnh sửa nhà kính"
+                              onClick={() => openEditModal("greenhouse", gh)}
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              type="button"
+                              className="gh-icon-btn gh-icon-btn-del"
+                              title="Xóa nhà kính"
+                              onClick={() => triggerDelete("greenhouse", gh)}
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="gh-item-sub">
                         {gh.status === "MAINTENANCE" ? (
                           <span className="gh-status-badge maintenance" title={`Bảo trì: ${gh.maintenanceReason || "Chưa rõ lý do"}`}>
                             🟠 Bảo trì
@@ -1468,182 +1425,39 @@ export default function GreenhousePage() {
                             🟢 Hoạt động
                           </span>
                         )}
-                      </div>
-                      <div className="gh-item-sub">
                         <span>{gh.area != null && Number(gh.area) > 0 ? Number(gh.area).toLocaleString("vi-VN") : "—"} m²</span>
-                        <span>• {ghCageCount} lồng</span>
+                        <span>• {ghBedCount} luống</span>
                         {(() => {
                           const sup = gh.supervisor || (Array.isArray(gh.operator) ? gh.operator[0] : null);
                           const supObj = typeof sup === "object" ? sup : users.find((u) => (u._id || u.id) === sup);
                           return (
-                            <span>• {supObj?.name ? `👤 ${supObj.name}` : "<em>Chưa phân công</em>"}</span>
+                            <span>
+                              • {supObj?.name ? (
+                                `👤 ${supObj.name}`
+                              ) : (
+                                <em className="text-slate-400 italic" style={{ color: "#94a3b8", fontStyle: "italic" }}>
+                                  Chưa phân công
+                                </em>
+                              )}
+                            </span>
                           );
                         })()}
                       </div>
                     </div>
-                    {isManagerOrHigher && (
-                      <div className="gh-card-quick-actions" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className="gh-icon-btn"
-                          title={gh.status === "MAINTENANCE" ? "Kích hoạt lại nhà kính" : "Chuyển sang bảo trì"}
-                          onClick={() => handleToggleMaintenance(gh)}
-                        >
-                          {gh.status === "MAINTENANCE" ? "🟢" : "🟠"}
-                        </button>
-                        <button
-                          type="button"
-                          className="gh-icon-btn gh-icon-btn-edit"
-                          title="Chỉnh sửa nhà kính"
-                          onClick={() => openEditModal("greenhouse", gh)}
-                        >
-                          ✏️
-                        </button>
-                        <button
-                          type="button"
-                          className="gh-icon-btn gh-icon-btn-del"
-                          title="Xóa nhà kính"
-                          onClick={() => triggerDelete("greenhouse", gh)}
-                        >
-                          🗑️
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
               })}
             </div>
           </section>
 
-          {/* CỘT 2: LỒNG KÍNH / NHÀ MÀNG */}
-          <section className="gh-column">
-            <div className="gh-col-header">
-              <div className="gh-col-title-group">
-                <h3>▦ Lồng / Nhà Màng</h3>
-                <p>
-                  {selectedGreenhouse
-                    ? `Trong ${selectedGreenhouse.name}`
-                    : "Chọn nhà kính bên trái"}
-                </p>
-              </div>
-              {selectedGreenhouse && isManagerOrHigher && (
-                <button
-                  type="button"
-                  className="gh-col-btn-add"
-                  onClick={() => openModal("cage", { greenhouseId: selectedGreenhouse._id })}
-                >
-                  + Lồng
-                </button>
-              )}
-            </div>
-
-            <div className="gh-col-body">
-              {!selectedGreenhouse ? (
-                <div className="gh-empty-box">
-                  <span className="gh-empty-icon">👈</span>
-                  <p>Chọn một nhà kính ở cột bên trái để hiển thị các lồng kính.</p>
-                </div>
-              ) : !greenhouseCages.length ? (
-                <div className="gh-empty-box">
-                  <span className="gh-empty-icon">▦</span>
-                  <p>Nhà kính này chưa có lồng kính nào.</p>
-                  {isManagerOrHigher && (
-                    <button
-                      type="button"
-                      className="gh-col-btn-add"
-                      onClick={() => openModal("cage", { greenhouseId: selectedGreenhouse._id })}
-                    >
-                      + Tạo lồng kính đầu tiên
-                    </button>
-                  )}
-                </div>
-              ) : (
-                greenhouseCages.map((cage) => {
-                  const cageBedItems = beds.filter(
-                    (b) => (b.cage?._id || b.cage) === cage._id
-                  );
-                  const plantedCount = cageBedItems.filter((b) => b.status === "planted").length;
-                  const totalCount = cageBedItems.length;
-                  const ratioPercent = totalCount ? Math.round((plantedCount / totalCount) * 100) : 0;
-                  const totalArea = cageBedItems.reduce((acc, b) => acc + (Number(b.size) || 0), 0);
-                  const isSelected = selectedCage?._id === cage._id;
-
-                  return (
-                    <div
-                      key={cage._id}
-                      className={`gh-cage-item ${isSelected ? "selected" : ""}`}
-                      onClick={() => {
-                        setSelectedCage(cage);
-                        setSelectedBed(null);
-                      }}
-                    >
-                      <div className="gh-cage-head">
-                        <div className="gh-cage-title">
-                          {cage.image ? (
-                            <img src={cage.image} alt={cage.name} className="gh-cage-thumb" />
-                          ) : (
-                            <span className="gh-cage-icon">▦</span>
-                          )}
-                          <span className="gh-cage-name-text">{cage.name}</span>
-                        </div>
-                        {isManagerOrHigher && (
-                          <div className="gh-card-quick-actions" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="gh-icon-btn gh-icon-btn-edit"
-                              title="Chỉnh sửa lồng kính"
-                              onClick={() => openEditModal("cage", cage)}
-                            >
-                              ✏️
-                            </button>
-                            <button
-                              type="button"
-                              className="gh-icon-btn gh-icon-btn-del"
-                              title="Xóa lồng kính"
-                              onClick={() => triggerDelete("cage", cage)}
-                            >
-                              🗑️
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="gh-cage-progress-wrap">
-                        <div className="gh-cage-progress-info">
-                          <span>Khai thác canh tác:</span>
-                          <strong>{plantedCount}/{totalCount} luống ({ratioPercent}%)</strong>
-                        </div>
-                        <div className="gh-mini-progress-bar">
-                          <div
-                            className="gh-mini-progress-fill"
-                            style={{ width: `${ratioPercent}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="gh-cage-stats">
-                        <span className="gh-cage-stat-item">
-                          Diện tích: <strong>{totalArea} m²</strong>
-                        </span>
-                        <span className="gh-cage-stat-item">
-                          Tổng luống: <strong>{totalCount}</strong>
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          {/* CỘT 3: LUỐNG ĐẤT & CÂY TRỒNG */}
+          {/* CỘT 2: LUỐNG ĐẤT & CÂY TRỒNG (TRỰC THUỘC NHÀ KÍNH) */}
           <section className="gh-column" style={{ minHeight: 450 }}>
             <div className="gh-col-header">
               <div className="gh-col-title-group" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                {selectedCage?.image && (
+                {selectedGreenhouse?.image && (
                   <img
-                    src={selectedCage.image}
-                    alt={selectedCage.name}
+                    src={selectedGreenhouse.image}
+                    alt={selectedGreenhouse.name}
                     style={{
                       width: "38px",
                       height: "38px",
@@ -1657,42 +1471,42 @@ export default function GreenhousePage() {
                 <div>
                   <h3>▤ Danh Sách Luống Đất</h3>
                   <p>
-                    {selectedCage
-                      ? `${selectedCage.name} • ${cageBeds.length}/200 luống`
-                      : "Chọn lồng kính để quản lý luống"}
+                    {selectedGreenhouse
+                      ? `Trong ${selectedGreenhouse.name} • ${greenhouseBeds.length} luống`
+                      : "Chọn nhà kính để quản lý luống"}
                   </p>
                 </div>
               </div>
-              {selectedCage && isStaffOrHigher && (
+              {selectedGreenhouse && isStaffOrHigher && (
                 <button
                   type="button"
                   className="gh-col-btn-add"
-                  disabled={cageBeds.length >= 200}
-                  onClick={() => openModal("bed", { cageId: selectedCage._id })}
-                  title={cageBeds.length >= 200 ? "Lồng kính này đã đạt giới hạn tối đa 200 luống" : "Thêm luống đất mới"}
-                  style={cageBeds.length >= 200 ? { opacity: 0.6, cursor: "not-allowed" } : {}}
+                  disabled={greenhouseBeds.length >= 200}
+                  onClick={() => openModal("bed", { greenhouseId: selectedGreenhouse._id })}
+                  title={greenhouseBeds.length >= 200 ? "Nhà kính này đã đạt giới hạn tối đa 200 luống" : "Thêm luống đất mới"}
+                  style={greenhouseBeds.length >= 200 ? { opacity: 0.6, cursor: "not-allowed" } : {}}
                 >
-                  {cageBeds.length >= 200 ? "Đầy 200/200" : "+ Luống Đất"}
+                  {greenhouseBeds.length >= 200 ? "Đầy 200/200" : "+ Luống Đất"}
                 </button>
               )}
             </div>
 
             <div className="gh-col-body" style={{ padding: 18 }}>
-              {!selectedCage ? (
+              {!selectedGreenhouse ? (
                 <div className="gh-empty-box" style={{ padding: "60px 20px" }}>
-                  <span className="gh-empty-icon">▦</span>
-                  <p>Vui lòng chọn một lồng kính ở cột giữa để quản lý danh sách luống đất và cây trồng.</p>
+                  <span className="gh-empty-icon">🏡</span>
+                  <p>Vui lòng chọn một nhà kính ở cột bên trái để quản lý danh sách luống đất và cây trồng.</p>
                 </div>
-              ) : !cageBeds.length ? (
+              ) : !greenhouseBeds.length ? (
                 <div className="gh-empty-box" style={{ padding: "60px 20px" }}>
                   <span className="gh-empty-icon">🌱</span>
-                  <p>Lồng kính này chưa có luống canh tác nào.</p>
+                  <p>Nhà kính này chưa có luống canh tác nào.</p>
                   {isStaffOrHigher && (
                     <button
                       type="button"
                       className="gh-btn-primary"
                       style={{ marginTop: 10 }}
-                      onClick={() => openModal("bed", { cageId: selectedCage._id })}
+                      onClick={() => openModal("bed", { greenhouseId: selectedGreenhouse._id })}
                     >
                       + Tạo Luống Canh Tác Mới
                     </button>
@@ -1700,7 +1514,7 @@ export default function GreenhousePage() {
                 </div>
               ) : (
                 <div className="gh-beds-grid">
-                  {cageBeds.map((bed) => {
+                  {greenhouseBeds.map((bed) => {
                     const isSelected = selectedBed?._id === bed._id;
                     const st = getBedStatusInfo(bed.status);
                     const gr = getGrowthStatusInfo(bed.growthStatus, bed.status);
@@ -1798,7 +1612,7 @@ export default function GreenhousePage() {
                                       <span className="gh-section-label">Cây trồng ({bedCropsList.length}):</span>
                                       {bed.status === "empty" && isStaffOrHigher && (
                                         <Link
-                                          to={`/crop-cycles?greenhouse=${selectedGreenhouse?._id || ""}&cage=${selectedCage?._id || ""}&bed=${bed._id}`}
+                                          to={`/crop-cycles?greenhouse=${selectedGreenhouse?._id || ""}&bed=${bed._id}`}
                                           className="gh-quick-cycle-link"
                                           onClick={(e) => e.stopPropagation()}
                                           title="Tạo Vụ mùa mới cho luống này"
@@ -1910,7 +1724,7 @@ export default function GreenhousePage() {
                           )}
                           {bed.status === "empty" && isStaffOrHigher && (
                             <Link
-                              to={`/crop-cycles?greenhouse=${selectedGreenhouse?._id || ""}&cage=${selectedCage?._id || ""}&bed=${bed._id}`}
+                              to={`/crop-cycles?greenhouse=${selectedGreenhouse?._id || ""}&bed=${bed._id}`}
                               className="gh-btn-action gh-btn-cycle"
                               title="Khởi tạo Vụ mùa mới cho luống này"
                               onClick={(e) => e.stopPropagation()}
@@ -1957,14 +1771,11 @@ export default function GreenhousePage() {
               )}
             </div>
           ) : (
-            filteredGreenhouses.map((gh) => {
-              const ghCages = cages.filter(
-                (c) => (c.greenhouse?._id || c.greenhouse) === gh._id
-              );
-              const ghCageIds = ghCages.map((c) => c._id);
-              const ghBeds = beds.filter((b) =>
-                ghCageIds.includes(b.cage?._id || b.cage)
-              );
+            paginateItems(filteredGreenhouses, facilitiesPage, GH_PAGE_SIZE).map((gh) => {
+              const ghBeds = beds.filter((b) => {
+                const bGhId = b.greenhouse?._id || b.greenhouse;
+                return Boolean(bGhId && String(bGhId) === String(gh._id));
+              });
               const ghPlanted = ghBeds.filter((b) => b.status === "planted").length;
               const registeredArea = gh.area != null && Number(gh.area) > 0 ? Number(gh.area).toLocaleString("vi-VN") : "—";
               const sup = gh.supervisor || (Array.isArray(gh.operator) ? gh.operator[0] : null);
@@ -2032,12 +1843,12 @@ export default function GreenhousePage() {
 
                     <div className="gh-facility-stats-strip">
                       <div>
-                        <div className="gh-strip-num">{ghCages.length}</div>
-                        <div className="gh-strip-label">Lồng màng</div>
+                        <div className="gh-strip-num">{ghBeds.length}</div>
+                        <div className="gh-strip-label">Tổng luống</div>
                       </div>
                       <div>
-                        <div className="gh-strip-num">{ghBeds.length}</div>
-                        <div className="gh-strip-label">Luống đất</div>
+                        <div className="gh-strip-num">{ghPlanted}</div>
+                        <div className="gh-strip-label">Đang trồng</div>
                       </div>
                       <div>
                         <div className="gh-strip-num">{registeredArea} m²</div>
@@ -2096,6 +1907,18 @@ export default function GreenhousePage() {
               );
             })
           )}
+
+          {filteredGreenhouses.length > 0 && (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <Pagination
+                currentPage={facilitiesPage}
+                totalItems={filteredGreenhouses.length}
+                pageSize={GH_PAGE_SIZE}
+                onPageChange={setFacilitiesPage}
+                itemLabel="nhà kính"
+              />
+            </div>
+          )}
         </div>
       ) : (
         /* ═══════════════════════════════════════════════════════
@@ -2133,12 +1956,9 @@ export default function GreenhousePage() {
                 <p>Không tìm thấy luống đất nào phù hợp với bộ lọc.</p>
               </div>
             ) : (
-              filteredAllBeds.map((bed) => {
-                const parentCage = cages.find(
-                  (c) => c._id === (bed.cage?._id || bed.cage)
-                );
+              paginateItems(filteredAllBeds, allBedsPage, GH_PAGE_SIZE).map((bed) => {
                 const parentGH = greenhouses.find(
-                  (gh) => gh._id === (parentCage?.greenhouse?._id || parentCage?.greenhouse)
+                  (gh) => (gh._id || gh.id) === (bed.greenhouse?._id || bed.greenhouse?.id || bed.greenhouse)
                 );
 
                 const st = getBedStatusInfo(bed.status);
@@ -2159,7 +1979,7 @@ export default function GreenhousePage() {
                           <span>▤</span> {bed.name}
                         </div>
                         <span className="gh-bed-area">
-                          {parentGH?.name || "Nhà kính"} › {parentCage?.name || "Lồng kính"}
+                          🏡 {parentGH?.name || "Nhà kính"} • {bed.size || 0} m²
                         </span>
                       </div>
                       <span
@@ -2230,7 +2050,7 @@ export default function GreenhousePage() {
                                   </span>
                                   {bed.status === "empty" && isStaffOrHigher && (
                                     <Link
-                                      to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&cage=${parentCage?._id || ""}&bed=${bed._id}`}
+                                      to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&bed=${bed._id}`}
                                       className="gh-quick-cycle-link"
                                       onClick={(e) => e.stopPropagation()}
                                       title="Tạo Vụ mùa mới cho luống này"
@@ -2340,7 +2160,7 @@ export default function GreenhousePage() {
                       )}
                       {bed.status === "empty" && isStaffOrHigher && (
                         <Link
-                          to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&cage=${parentCage?._id || ""}&bed=${bed._id}`}
+                          to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&bed=${bed._id}`}
                           className="gh-btn-action gh-btn-cycle"
                           title="Khởi tạo Vụ mùa cho luống này"
                           onClick={(e) => e.stopPropagation()}
@@ -2364,6 +2184,16 @@ export default function GreenhousePage() {
               })
             )}
           </div>
+
+          {filteredAllBeds.length > 0 && (
+            <Pagination
+              currentPage={allBedsPage}
+              totalItems={filteredAllBeds.length}
+              pageSize={GH_PAGE_SIZE}
+              onPageChange={setAllBedsPage}
+              itemLabel="luống đất"
+            />
+          )}
         </div>
       )}
 
@@ -2380,8 +2210,6 @@ export default function GreenhousePage() {
               <h3 className="gh-modal-title">
                 {modalType === "greenhouse" && "🏡 Tạo Nhà Kính Mới"}
                 {modalType === "edit_greenhouse" && `✏️ Chỉnh Sửa: ${editTarget?.item?.name}`}
-                {modalType === "cage" && "▦ Tạo Lồng Kính / Nhà Màng Mới"}
-                {modalType === "edit_cage" && `✏️ Chỉnh Sửa: ${editTarget?.item?.name}`}
                 {modalType === "bed" && "▤ Tạo Luống Canh Tác Mới"}
                 {modalType === "edit_bed" && `✏️ Chỉnh Sửa: ${editTarget?.item?.name}`}
                 {modalType === "crop" && "🍃 Thêm Loại Cây Mới"}
@@ -2421,11 +2249,8 @@ export default function GreenhousePage() {
               const canBePlanted = Boolean(
                 (detailTab === "edit" ? (editBedForm.crops && editBedForm.crops.length > 0) : (detailBed.crops && detailBed.crops.length > 0)) || activeCyclesByBed[bedId]
               );
-              const parentCage = cages.find(
-                (c) => (c._id || c.id) === (detailBed.cage?._id || detailBed.cage?.id || detailBed.cage)
-              );
               const parentGH = greenhouses.find(
-                (gh) => (gh._id || gh.id) === (parentCage?.greenhouse?._id || parentCage?.greenhouse?.id || parentCage?.greenhouse)
+                (gh) => (gh._id || gh.id) === (detailBed.greenhouse?._id || detailBed.greenhouse)
               );
               const st = getBedStatusInfo(detailBed.status);
               const gr = getGrowthStatusInfo(detailBed.growthStatus, detailBed.status);
@@ -2449,8 +2274,6 @@ export default function GreenhousePage() {
                       {/* Location breadcrumb */}
                       <div className="gh-detail-location-bar">
                         <span>🏡 {parentGH?.name || "Nhà Kính"}</span>
-                        <span className="gh-sep">›</span>
-                        <span>▦ {parentCage?.name || "Lồng Kính"}</span>
                         <span className="gh-sep">›</span>
                         <strong>▤ {detailBed.name}</strong>
                       </div>
@@ -2739,7 +2562,7 @@ export default function GreenhousePage() {
                                   </button>
                                 )}
                                 <Link
-                                  to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&cage=${parentCage?._id || ""}&bed=${detailBed._id}`}
+                                  to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&bed=${detailBed._id}`}
                                   className="gh-btn-primary"
                                   style={{ background: "#059669", fontSize: 12, padding: "5px 12px", textDecoration: "none" }}
                                   onClick={closeModal}
@@ -2781,7 +2604,7 @@ export default function GreenhousePage() {
                                           ✏️ Chỉnh Sửa Luống Để Gán Cây
                                         </button>
                                         <Link
-                                          to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&cage=${parentCage?._id || ""}&bed=${detailBed._id}`}
+                                          to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&bed=${detailBed._id}`}
                                           className="gh-btn-primary"
                                           style={{ background: "#059669", fontSize: 12, textDecoration: "none" }}
                                           onClick={closeModal}
@@ -2858,10 +2681,10 @@ export default function GreenhousePage() {
                   /* TAB 2: INLINE EDIT FORM INSIDE DETAIL MODAL */
                   <form className="gh-detail-edit-form" onSubmit={handleSaveBedDetail}>
                     
-                    {/* KHỐI 1: QUY CÁCH VẬT LÝ & VỊ TRÍ LỒNG */}
+                    {/* KHỐI 1: QUY CÁCH VẬT LÝ & VỊ TRÍ NHÀ KÍNH */}
                     <div className="gh-edit-section-card">
                       <div className="gh-edit-section-title">
-                        <span>📐</span> Khối 1: Quy Cách Vật Lý & Vị Trí Lồng
+                        <span>📐</span> Khối 1: Quy Cách Vật Lý & Vị Trí Nhà Kính
                       </div>
 
                       <div className="gh-edit-grid-2">
@@ -2896,25 +2719,22 @@ export default function GreenhousePage() {
                       </div>
 
                       <div className="gh-form-group">
-                        <label className="gh-form-label">Lồng / Nhà Màng Quản Lý *</label>
+                        <label className="gh-form-label">Trực thuộc Nhà Kính *</label>
                         <select
-                          name="cageId"
-                          value={editBedForm.cageId}
+                          name="greenhouseId"
+                          value={editBedForm.greenhouseId}
                           onChange={(e) =>
-                            setEditBedForm((prev) => ({ ...prev, cageId: e.target.value }))
+                            setEditBedForm((prev) => ({ ...prev, greenhouseId: e.target.value }))
                           }
                           className="gh-form-select"
                           required
                         >
-                          <option value="">-- Chọn lồng / khu vực --</option>
-                          {cages.map((c) => {
-                            const cGh = greenhouses.find((g) => (g._id || g.id) === (c.greenhouse?._id || c.greenhouse?.id || c.greenhouse));
-                            return (
-                              <option key={c._id || c.id} value={c._id || c.id}>
-                                ▦ {c.name} {cGh ? `(${cGh.name})` : ""}
-                              </option>
-                            );
-                          })}
+                          <option value="">-- Chọn Nhà Kính --</option>
+                          {greenhouses.map((g) => (
+                            <option key={g._id || g.id} value={g._id || g.id}>
+                              🏡 {g.name}
+                            </option>
+                          ))}
                         </select>
                       </div>
 
@@ -3038,7 +2858,7 @@ export default function GreenhousePage() {
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                           <label className="gh-form-label" style={{ margin: 0 }}>☵ Vụ Mùa Đang Hoạt Động</label>
                           <Link
-                            to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&cage=${parentCage?._id || ""}&bed=${bedId}`}
+                            to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&bed=${bedId}`}
                             style={{ fontSize: "12px", color: "#059669", textDecoration: "none", fontWeight: "600" }}
                             onClick={closeModal}
                           >
@@ -3115,7 +2935,7 @@ export default function GreenhousePage() {
                           }}>
                             <span>🌾 Luống hiện chưa nằm trong kế hoạch Vụ mùa nào.</span>
                             <Link
-                              to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&cage=${parentCage?._id || ""}&bed=${bedId}`}
+                              to={`/crop-cycles?greenhouse=${parentGH?._id || ""}&bed=${bedId}`}
                               className="gh-col-btn-add"
                               style={{ fontSize: "11.5px", padding: "4px 8px", textDecoration: "none" }}
                               onClick={closeModal}
@@ -3980,12 +3800,12 @@ export default function GreenhousePage() {
                 </div>
               </div>
             ) : (
-              /* CREATE / EDIT FORM MODAL (greenhouse, cage, bed, crop, edit_greenhouse, edit_cage, edit_bed) */
+              /* CREATE / EDIT FORM MODAL (greenhouse, bed, crop, edit_greenhouse, edit_bed) */
               <form className="gh-modal-form" onSubmit={handleSubmitForm}>
                 {/* Name */}
                 <div className="gh-form-group">
                   <label className="gh-form-label">
-                    Tên {modalType.includes("greenhouse") ? "Nhà Kính" : modalType.includes("cage") ? "Lồng Kính" : modalType.includes("bed") ? "Luống Canh Tác" : "Cây Trồng"} *
+                    Tên {modalType.includes("greenhouse") ? "Nhà Kính" : modalType.includes("bed") ? "Luống Canh Tác" : "Cây Trồng"} *
                   </label>
                   <input
                     name="name"
@@ -3997,8 +3817,6 @@ export default function GreenhousePage() {
                     placeholder={`Ví dụ: ${
                       modalType.includes("greenhouse")
                         ? "Nhà kính Công nghệ cao 01"
-                        : modalType.includes("cage")
-                        ? "Khu màng 01 - Phân khu Dâu tây"
                         : modalType.includes("bed")
                         ? "Luống A-01"
                         : "Cà chua bi Cherry F1"
@@ -4167,8 +3985,8 @@ export default function GreenhousePage() {
                   </>
                 )}
 
-                {/* Greenhouse parent picker for Cage */}
-                {modalType === "cage" && (
+                {/* Greenhouse parent picker for Bed creation */}
+                {modalType === "bed" && (
                   <div className="gh-form-group">
                     <label className="gh-form-label">Trực thuộc Nhà Kính *</label>
                     <select
@@ -4180,27 +3998,7 @@ export default function GreenhousePage() {
                     >
                       {greenhouses.map((gh) => (
                         <option key={gh._id} value={gh._id}>
-                          {gh.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* Cage parent picker for Bed creation */}
-                {modalType === "bed" && (
-                  <div className="gh-form-group">
-                    <label className="gh-form-label">Trực thuộc Lồng Kính *</label>
-                    <select
-                      name="cageId"
-                      value={form.cageId}
-                      onChange={updateForm}
-                      className="gh-form-select"
-                      required
-                    >
-                      {cages.map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {c.name}
+                          🏡 {gh.name}
                         </option>
                       ))}
                     </select>
@@ -4595,18 +4393,15 @@ export default function GreenhousePage() {
 
       {/* ── MODAL IN TEM QR LUỐNG ── */}
       {qrModalBed && (() => {
-        const qrCage = cages.find(
-          (c) => (c._id || c.id) === (qrModalBed.cage?._id || qrModalBed.cage?.id || qrModalBed.cage)
-        );
         const qrGH = greenhouses.find(
-          (gh) => (gh._id || gh.id) === (qrCage?.greenhouse?._id || qrCage?.greenhouse?.id || qrCage?.greenhouse)
+          (gh) => (gh._id || gh.id) === (qrModalBed.greenhouse?._id || qrModalBed.greenhouse?.id || qrModalBed.greenhouse)
         );
         const bedCodeStr = qrModalBed.bedCode || `BED-${String(qrModalBed._id || qrModalBed.id).slice(-6).toUpperCase()}`;
         const qrDataPayload = JSON.stringify({
           id: qrModalBed._id || qrModalBed.id,
           code: bedCodeStr,
           name: qrModalBed.name,
-          cage: qrCage?.name || "",
+          greenhouse: qrGH?.name || "",
           farm: "Greenhouse Smart Farm"
         });
         const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrDataPayload)}`;
@@ -4642,7 +4437,7 @@ export default function GreenhousePage() {
                     {qrModalBed.name}
                   </div>
                   <div className="gh-qr-print-meta">
-                    <div>Khu vực: <strong>{qrGH?.name || "Khu Nhà Kính"} › {qrCage?.name || "Lồng Canh Tác"}</strong></div>
+                    <div>Khu vực: <strong>{qrGH?.name || "Khu Nhà Kính"}</strong></div>
                     <div>
                       Kích thước: <strong>{qrModalBed.length ? `${qrModalBed.length}m × ${qrModalBed.width || "?"}m` : `${qrModalBed.size || 0} m²`} ({qrModalBed.size || 0} m²)</strong>
                     </div>

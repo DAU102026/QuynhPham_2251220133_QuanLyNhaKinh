@@ -43,51 +43,7 @@ def notify_greenhouse_change(action: str, greenhouse, user=None, old_name: str =
         return None
 
 
-def notify_cage_change(action: str, cage, user=None, greenhouse=None, old_name: str = None):
-    """
-    Gửi thông báo hệ thống và realtime khi Thêm / Sửa / Xóa Lồng kính (Luồng).
-    """
-    try:
-        cage_id = str(getattr(cage, 'id', cage))
-        cage_name = old_name or getattr(cage, 'name', 'Lồng kính')
-        user_id = getattr(user, 'id', None)
-
-        gh = greenhouse or getattr(cage, 'greenhouse', None)
-        gh_name = getattr(gh, 'name', '')
-        gh_info = f" ({gh_name})" if gh_name else ""
-
-        if action == "create":
-            title = "🏢 Tạo mới lồng kính"
-            message = f"Đã thêm lồng kính '{cage.name}'{gh_info} vào hệ thống."
-            severity = "info"
-        elif action == "update":
-            title = "🏢 Cập nhật lồng kính"
-            message = f"Đã cập nhật thông tin lồng kính '{cage.name}'{gh_info}."
-            severity = "info"
-        elif action == "delete":
-            title = "🏢 Xóa lồng kính"
-            message = f"Đã xóa lồng kính '{cage_name}'{gh_info} khỏi hệ thống."
-            severity = "warning"
-        else:
-            return None
-
-        return send_system_notification(
-            title=title,
-            message=message,
-            notif_type="greenhouse",
-            severity=severity,
-            reference_id=cage_id,
-            reference_type="GreenhouseCage",
-            cage_id=cage if action != "delete" else None,
-            greenhouse_id=gh if (gh and action != "delete") else None,
-            user_id=user_id
-        )
-    except Exception as e:
-        logger.error(f"[notify_cage_change] Lỗi gửi thông báo: {e}")
-        return None
-
-
-def notify_bed_change(action: str, bed, user=None, cage=None, greenhouse=None, old_name: str = None, old_code: str = None):
+def notify_bed_change(action: str, bed, user=None, greenhouse=None, old_name: str = None, old_code: str = None):
     """
     Gửi thông báo hệ thống và realtime khi Thêm / Sửa / Xóa Luống canh tác (Bed).
     """
@@ -97,18 +53,9 @@ def notify_bed_change(action: str, bed, user=None, cage=None, greenhouse=None, o
         bed_code = old_code or getattr(bed, 'bedCode', '')
         user_id = getattr(user, 'id', None)
 
-        c = cage or getattr(bed, 'cage', None)
-        c_name = getattr(c, 'name', '')
-
-        gh = greenhouse or (getattr(c, 'greenhouse', None) if c else None)
+        gh = greenhouse or getattr(bed, 'greenhouse', None)
         gh_name = getattr(gh, 'name', '')
-
-        loc_parts = []
-        if c_name:
-            loc_parts.append(c_name)
-        if gh_name:
-            loc_parts.append(gh_name)
-        loc_str = f" tại {' - '.join(loc_parts)}" if loc_parts else ""
+        loc_str = f" tại {gh_name}" if gh_name else ""
 
         if action == "create":
             code_str = f" (Mã: {bed.bedCode})" if getattr(bed, 'bedCode', None) else ""
@@ -138,7 +85,6 @@ def notify_bed_change(action: str, bed, user=None, cage=None, greenhouse=None, o
             reference_id=bed_id,
             reference_type="Bed",
             bed_id=bed if action != "delete" else None,
-            cage_id=c if (c and action != "delete") else None,
             greenhouse_id=gh if (gh and action != "delete") else None,
             user_id=user_id
         )

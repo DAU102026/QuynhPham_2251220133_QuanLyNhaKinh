@@ -9,7 +9,7 @@ from common.exceptions import ApiError
 from common.serializers import mongo_to_dict
 from common.upload import upload_image_to_cloudinary
 from common.realtime import broadcast
-from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
+from apps.greenhouses.models import Greenhouse, Bed
 from apps.greenhouses.notifications import notify_greenhouse_change
 
 @api_view(['GET', 'POST'])
@@ -273,8 +273,7 @@ def greenhouse_detail(request, grid):
         old_name = gh.name
 
         # TC-GH-009: Ngăn xóa nhà kính khi còn luống hoặc vụ mùa phụ thuộc
-        cages = GreenhouseCage.objects(greenhouse=gh)
-        bed_count = Bed.objects(cage__in=cages).count()
+        bed_count = Bed.objects(greenhouse=gh).count()
 
         from apps.cultivation.models import CropCycle
         active_cycle_count = CropCycle.objects(

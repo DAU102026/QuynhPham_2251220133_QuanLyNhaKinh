@@ -14,7 +14,6 @@ function normalizeText(str) {
 
 export default function BedQuickSearch({
   greenhouses = [],
-  cages = [],
   beds = [],
   alerts = [],
   onSelectLocation,
@@ -65,13 +64,10 @@ export default function BedQuickSearch({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Xây dựng mảng phẳng (Flattened Map) toàn bộ luống với phân cấp Nhà kính -> Lồng -> Luống
+  // Xây dựng mảng phẳng (Flattened Map) toàn bộ luống với phân cấp Nhà kính -> Luống
   const flattenedBeds = useMemo(() => {
     const ghMap = new Map();
     greenhouses.forEach((g) => ghMap.set(g._id, g));
-
-    const cageMap = new Map();
-    cages.forEach((c) => cageMap.set(c._id, c));
 
     // Tập hợp tất cả các cảnh báo active theo luống
     const alertBedMap = new Map();
@@ -85,37 +81,26 @@ export default function BedQuickSearch({
     });
 
     return beds.map((bed) => {
-      // Tìm cage
-      let cageObj = null;
-      if (bed.cage && typeof bed.cage === "object") {
-        cageObj = bed.cage;
-      } else if (bed.cage && cageMap.has(bed.cage)) {
-        cageObj = cageMap.get(bed.cage);
-      }
-
-      // Tìm greenhouse
+      // Tìm greenhouse trực tiếp từ luống
       let ghObj = null;
-      if (cageObj?.greenhouse) {
-        if (typeof cageObj.greenhouse === "object") {
-          ghObj = cageObj.greenhouse;
-        } else if (ghMap.has(cageObj.greenhouse)) {
-          ghObj = ghMap.get(cageObj.greenhouse);
+      if (bed.greenhouse) {
+        if (typeof bed.greenhouse === "object") {
+          ghObj = bed.greenhouse;
+        } else if (ghMap.has(bed.greenhouse)) {
+          ghObj = ghMap.get(bed.greenhouse);
         }
       }
 
       const ghName = ghObj?.name || "Nhà kính";
-      const cageName = cageObj?.name || "Lồng kính";
       const bedName = bed.name || "Luống trồng";
 
-      const searchContent = `${bedName} ${cageName} ${ghName} ${bed.soilType || ""}`;
+      const searchContent = `${bedName} ${ghName} ${bed.soilType || ""}`;
       const normalizedSearch = normalizeText(searchContent);
       const activeAlertCount = alertBedMap.get(bed._id) || 0;
 
       return {
         bedId: bed._id,
         bedName,
-        cageId: cageObj?._id || "",
-        cageName,
         greenhouseId: ghObj?._id || "",
         greenhouseName: ghName,
         status: bed.status || "empty",
@@ -124,7 +109,7 @@ export default function BedQuickSearch({
         normalizedSearch,
       };
     });
-  }, [greenhouses, cages, beds, alerts]);
+  }, [greenhouses, beds, alerts]);
 
   // Lọc kết quả tìm kiếm
   const searchResults = useMemo(() => {
@@ -151,7 +136,6 @@ export default function BedQuickSearch({
     if (onSelectLocation) {
       onSelectLocation({
         greenhouseId: item.greenhouseId,
-        cageId: item.cageId,
         bedId: item.bedId,
         bedName: item.bedName,
       });
@@ -249,8 +233,6 @@ export default function BedQuickSearch({
                     <div className="result-main-col">
                       <div className="result-breadcrumb">
                         <span className="breadcrumb-gh">{item.greenhouseName}</span>
-                        <span className="breadcrumb-separator">›</span>
-                        <span className="breadcrumb-cage">{item.cageName}</span>
                         <span className="breadcrumb-separator">›</span>
                         <strong className="breadcrumb-bed">{item.bedName}</strong>
                       </div>
