@@ -453,3 +453,88 @@
     align-items: stretch;
   }
 }
+
+/* ── MANUAL SENSOR MODAL ── */
+.env-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 20px;
+  animation: env-fade-in 0.2s ease-out;
+}
+
+@keyframes env-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes env-modal-up {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.env-manual-modal-card {
+  background: #ffffff;
+  border-radius: 20px;
+  width: 100%;
+  max-width: min(860px, calc(100vw - 32px));
+  max-height: 90vh;
+  box-sizing: border-box;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: env-modal-up 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.env-manual-modal-card .agri-form-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.env-manual-modal-card .agri-form-header,
+.env-manual-modal-card .agri-form-footer {
+  flex-shrink: 0;
+}
+
+.env-manual-modal-card .agri-section-card,
+.env-manual-modal-card .agri-grid-2,
+.env-manual-modal-card .agri-grid-3,
+.env-manual-modal-card .agri-field {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.env-manual-modal-card .agri-grid-2 > *,
+.env-manual-modal-card .agri-grid-3 > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.env-manual-modal-card .agri-select,
+.env-manual-modal-card .agri-input,
+.env-manual-modal-card .agri-textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.env-manual-modal-card .agri-select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

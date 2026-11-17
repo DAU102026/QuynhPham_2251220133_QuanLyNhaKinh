@@ -25,16 +25,13 @@ export default function EnvironmentPage() {
   const [alertTotal, setAlertTotal] = useState(0);
   const [alertMetric, setAlertMetric] = useState("");
   const [greenhouses, setGreenhouses] = useState([]);
-  const [cages, setCages] = useState([]);
   const [beds, setBeds] = useState([]);
   const [selectedGreenhouse, setSelectedGreenhouse] = useState("");
-  const [selectedCage, setSelectedCage] = useState("");
   const [selectedBed, setSelectedBed] = useState("");
 
   // Cascading Filter Hierarchy State
   const [cascadeFilters, setCascadeFilters] = useState({
     greenhouseId: "all",
-    cageId: "all",
     bedId: "all",
   });
   const [message, setMessage] = useState("");
@@ -46,7 +43,6 @@ export default function EnvironmentPage() {
 
   const [form, setForm] = useState({
     greenhouse: "",
-    cage: "",
     bed: "",
     temperature: "",
     humidity: "",
@@ -80,45 +76,29 @@ export default function EnvironmentPage() {
     }
   };
 
-  const loadCages = async () => {
-    try {
-      const response = await api.get("/greenhousecage?limit=100");
-      setCages(getArrayData(response));
-    } catch (err) {
-      if (err.response?.status !== 404) {
-        console.error("Lỗi khi tải danh sách lồng kính:", err);
-      }
-      setCages([]);
-    }
-  };
-
   // Khởi tạo bộ lọc từ URL Search Params nếu có
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ghParam = params.get("greenhouse") || params.get("greenhouseId") || "";
-    const cageParam = params.get("cage") || params.get("cageId") || "";
     const bedParam = params.get("bed") || params.get("bedId") || "";
 
     if (ghParam) setSelectedGreenhouse(ghParam);
-    if (cageParam) setSelectedCage(cageParam);
     if (bedParam) setSelectedBed(bedParam);
 
-    if (ghParam || cageParam || bedParam) {
+    if (ghParam || bedParam) {
       setCascadeFilters({
         greenhouseId: ghParam || "all",
-        cageId: cageParam || "all",
         bedId: bedParam || "all",
       });
     }
   }, []);
 
-  const syncUrlParams = (ghId, cId, bId) => {
+  const syncUrlParams = (ghId, bId) => {
     const url = new URL(window.location);
     if (ghId) url.searchParams.set("greenhouse", ghId);
     else url.searchParams.delete("greenhouse");
 
-    if (cId) url.searchParams.set("cage", cId);
-    else url.searchParams.delete("cage");
+    url.searchParams.delete("cage");
 
     if (bId) url.searchParams.set("bed", bId);
     else url.searchParams.delete("bed");
@@ -130,7 +110,6 @@ export default function EnvironmentPage() {
     try {
       const filterParams = new URLSearchParams();
       if (selectedGreenhouse) filterParams.append("greenhouse", selectedGreenhouse);
-      if (selectedCage) filterParams.append("cage", selectedCage);
       if (selectedBed) filterParams.append("bed", selectedBed);
 
       const historyParams = new URLSearchParams(filterParams);
@@ -169,13 +148,12 @@ export default function EnvironmentPage() {
 
   useEffect(() => {
     loadGreenhouses();
-    loadCages();
     loadBeds();
   }, []);
 
   useEffect(() => {
     loadSensorData();
-  }, [selectedGreenhouse, selectedCage, selectedBed, historyPage, alertPage, alertMetric]);
+  }, [selectedGreenhouse, selectedBed, historyPage, alertPage, alertMetric]);
 
   useRealtime(() => loadSensorData(historyPage, true), ["sensor", "alert"]);
 
@@ -186,62 +164,37 @@ export default function EnvironmentPage() {
     }
   }, [message]);
 
-  const visibleCages = useMemo(() => {
-    if (!selectedGreenhouse) return [];
-    return cages.filter(
-      (c) => (c.greenhouse?._id || c.greenhouse) === selectedGreenhouse
-    );
-  }, [cages, selectedGreenhouse]);
-
   const visibleBeds = useMemo(() => {
-    if (!selectedCage) return [];
-    return beds.filter((b) => (b.cage?._id || b.cage) === selectedCage);
-  }, [beds, selectedCage]);
-
-  const formCages = useMemo(() => {
-    if (!form.greenhouse) return [];
-    return cages.filter(
-      (c) => String(c.greenhouse?._id || c.greenhouse) === String(form.greenhouse)
-    );
-  }, [cages, form.greenhouse]);
+    if (!selectedGreenhouse) return [];
+    return beds.filter((b) => String(b.greenhouse?._id || b.greenhouse) === String(selectedGreenhouse));
+  }, [beds, selectedGreenhouse]);
 
   const formBeds = useMemo(() => {
     if (!form.greenhouse) return [];
-    return beds.filter((b) => {
-      const ghMatch = String(b.cage?.greenhouse?._id || b.cage?.greenhouse || b.greenhouse) === String(form.greenhouse);
-      if (form.cage) {
-        const cageMatch = String(b.cage?._id || b.cage) === String(form.cage);
-        return ghMatch && cageMatch;
-      }
-      return ghMatch;
-    });
-  }, [beds, form.greenhouse, form.cage]);
+    return beds.filter((b) => String(b.greenhouse?._id || b.greenhouse) === String(form.greenhouse));
+  }, [beds, form.greenhouse]);
 
   const averageScope = useMemo(() => {
     if (selectedBed) return "luống đã chọn";
-    if (selectedCage) return "lồng kính đã chọn";
     if (selectedGreenhouse) return "nhà kính đã chọn";
     return "toàn bộ trang trại";
-  }, [selectedBed, selectedCage, selectedGreenhouse]);
+  }, [selectedBed, selectedGreenhouse]);
 
   const handleCascadeChange = (next) => {
     setCascadeFilters(next);
     const gh = next.greenhouseId === "all" ? "" : next.greenhouseId;
-    const c = next.cageId === "all" ? "" : next.cageId;
     const b = next.bedId === "all" ? "" : next.bedId;
     setSelectedGreenhouse(gh);
-    setSelectedCage(c);
     setSelectedBed(b);
     setHistoryPage(1);
     setAlertPage(1);
     setLatestSensor(null);
     setLatestBedReading(null);
-    syncUrlParams(gh, c, b);
+    syncUrlParams(gh, b);
   };
 
   const cascadeState = useCascadingFilter({
     greenhouses,
-    cages,
     beds,
     cropCycles: [],
     crops: [],
@@ -249,23 +202,20 @@ export default function EnvironmentPage() {
     onChange: handleCascadeChange,
   });
 
-  const handleSelectQuickLocation = ({ greenhouseId, cageId, bedId }) => {
+  const handleSelectQuickLocation = ({ greenhouseId, bedId }) => {
     const gh = greenhouseId || "";
-    const c = cageId || "";
     const b = bedId || "";
     setSelectedGreenhouse(gh);
-    setSelectedCage(c);
     setSelectedBed(b);
     setCascadeFilters({
       greenhouseId: gh || "all",
-      cageId: c || "all",
       bedId: b || "all",
     });
     setHistoryPage(1);
     setAlertPage(1);
     setLatestSensor(null);
     setLatestBedReading(null);
-    syncUrlParams(gh, c, b);
+    syncUrlParams(gh, b);
 
     setHighlightPulse(true);
     setTimeout(() => {
@@ -285,9 +235,6 @@ export default function EnvironmentPage() {
     setForm((current) => {
       const next = { ...current, [name]: value };
       if (name === "greenhouse") {
-        next.cage = "";
-        next.bed = "";
-      } else if (name === "cage") {
         next.bed = "";
       }
       return next;
@@ -313,7 +260,6 @@ export default function EnvironmentPage() {
         humidity: Number(form.humidity),
         soilMoisture: Number(form.soilMoisture),
       };
-      if (form.cage) payload.cage = form.cage;
       if (form.bed) payload.bed = form.bed;
       if (form.light) payload.light = Number(form.light);
 
@@ -327,7 +273,6 @@ export default function EnvironmentPage() {
       showToast("Đã ghi nhận số đo vi khí hậu thành công! Hệ thống đã tự động kiểm tra ngưỡng an toàn VietGAP.", "success");
       setForm({
         greenhouse: selectedGreenhouse || "",
-        cage: selectedCage || "",
         bed: selectedBed || "",
         temperature: "",
         humidity: "",
@@ -413,7 +358,6 @@ export default function EnvironmentPage() {
               if (!showManualForm) {
                 setForm({
                   greenhouse: selectedGreenhouse || (greenhouses[0]?._id || ""),
-                  cage: selectedCage || "",
                   bed: selectedBed || "",
                   temperature: "",
                   humidity: "",
@@ -491,12 +435,10 @@ export default function EnvironmentPage() {
         filters={cascadeFilters}
         options={{
           greenhouses,
-          cages,
           beds,
         }}
         cascadeState={cascadeState}
         showGreenhouse={true}
-        showCage={true}
         showBed={true}
         showCropCycle={false}
         showCrop={false}
@@ -505,7 +447,6 @@ export default function EnvironmentPage() {
             <label htmlFor="env-quick-search-box">⚡ Định vị luống nhanh</label>
             <BedQuickSearch
               greenhouses={greenhouses}
-              cages={cages}
               beds={beds}
               alerts={alerts}
               onSelectLocation={handleSelectQuickLocation}
@@ -609,15 +550,20 @@ export default function EnvironmentPage() {
         </div>
       </div>
 
-      {/* ── 5. FORM GHI NHẬN SỐ ĐO THỦ CÔNG ── */}
+      {/* ── 5. FORM GHI NHẬN SỐ ĐO THỦ CÔNG (MODAL) ── */}
       {showManualForm && (
-        <form className="agri-form-card" onSubmit={handleSubmitReading}>
-          <div className="agri-form-header">
+        <div className="env-modal-overlay" onClick={() => setShowManualForm(false)}>
+          <form
+            className="env-manual-modal-card"
+            onSubmit={handleSubmitReading}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="agri-form-header">
             <div className="agri-header-info">
               <div className="agri-header-icon">📝</div>
               <div className="agri-header-text">
                 <h2>Ghi Nhận Số Đo Môi Trường & Vi Khí Hậu Thủ Công</h2>
-                <p>Nhập số liệu đo đạc thực địa bằng máy đo cầm tay theo từng Nhà kính, Lồng kính hoặc Luống cụ thể</p>
+                <p>Nhập số liệu đo đạc thực địa bằng máy đo cầm tay theo từng Nhà kính hoặc Luống cụ thể</p>
               </div>
             </div>
             <button
@@ -637,7 +583,7 @@ export default function EnvironmentPage() {
                   <span>📍</span> 1. Vị trí đo đạc thực địa
                 </div>
               </div>
-              <div className="agri-grid-3">
+              <div className="agri-grid-2">
                 <div className="agri-field">
                   <label className="agri-label">
                     Nhà kính <span className="agri-required">*</span>
@@ -653,24 +599,6 @@ export default function EnvironmentPage() {
                     {greenhouses.map((gh) => (
                       <option key={gh._id} value={gh._id}>
                         {gh.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="agri-field">
-                  <label className="agri-label">Lồng kính / Khu vực</label>
-                  <select
-                    className="agri-select"
-                    name="cage"
-                    value={form.cage}
-                    onChange={handleFormChange}
-                    disabled={!form.greenhouse}
-                  >
-                    <option value="">-- Toàn nhà kính (Đo vi khí hậu chung) --</option>
-                    {formCages.map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name}
                       </option>
                     ))}
                   </select>
@@ -777,6 +705,7 @@ export default function EnvironmentPage() {
             </LoadingButton>
           </div>
         </form>
+        </div>
       )}
 
       {/* ── 6. ALERTS & SENSOR HISTORY ── */}

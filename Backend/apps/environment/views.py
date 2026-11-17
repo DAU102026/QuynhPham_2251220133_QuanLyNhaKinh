@@ -12,7 +12,7 @@ from common.realtime import broadcast
 from common.notifications import send_system_notification
 from common.enums import AlertType, AlertSeverity, AlertStatus, UserRole
 from apps.environment.models import SensorReading, Alert
-from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
+from apps.greenhouses.models import Greenhouse, Bed
 
 # ----------------- SENSORS -----------------
 
@@ -38,11 +38,6 @@ def sensor_list(request):
             except Exception:
                 pass
 
-        if query.get('cage'):
-            try:
-                filter_dict['cage'] = ObjectId(query.get('cage'))
-            except Exception:
-                pass
         if query.get('bed'):
             try:
                 filter_dict['bed'] = ObjectId(query.get('bed'))
@@ -87,13 +82,6 @@ def sensor_list(request):
             raise ApiError(403, "Bạn chỉ có thể ghi nhận số đo cho nhà kính được phân công.")
 
 
-    cage_obj = None
-    if data.get('cage'):
-        try:
-            cage_obj = GreenhouseCage.objects(id=ObjectId(data.get('cage'))).first()
-        except Exception:
-            pass
-
     bed_obj = None
     if data.get('bed'):
         try:
@@ -108,7 +96,6 @@ def sensor_list(request):
 
     reading = SensorReading(
         greenhouse=gh,
-        cage=cage_obj,
         bed=bed_obj,
         temperature=temp,
         humidity=hum,
@@ -126,8 +113,6 @@ def sensor_list(request):
     hum_alert = None
     soil_alert = None
     loc_parts = [gh.name]
-    if cage_obj:
-        loc_parts.append(cage_obj.name)
     if bed_obj:
         loc_parts.append(bed_obj.name)
     loc_str = " → ".join(loc_parts)
@@ -140,7 +125,6 @@ def sensor_list(request):
             title=f"Nhiệt độ quá cao ({temp}°C) tại {loc_str}",
             message=f"Nhiệt độ đo được {temp}°C vượt ngưỡng an toàn 35°C. Cần kích hoạt hệ thống làm mát/phun sương tức thời.",
             greenhouse=gh,
-            cage=cage_obj,
             bed=bed_obj,
             status="active"
         )
@@ -153,7 +137,6 @@ def sensor_list(request):
             title=f"Nhiệt độ xuống thấp ({temp}°C) tại {loc_str}",
             message=f"Nhiệt độ đo được {temp}°C dưới ngưỡng 15°C. Cần đóng rèm nhiệt hoặc bật máy sưởi.",
             greenhouse=gh,
-            cage=cage_obj,
             bed=bed_obj,
             status="active"
         )
@@ -167,7 +150,6 @@ def sensor_list(request):
             title=f"Độ ẩm không khí quá cao ({hum}%) tại {loc_str}",
             message=f"Độ ẩm đạt {hum}%, nguy cơ cao bùng phát nấm bệnh sương mai/thán thư. Cần bật quạt thông gió.",
             greenhouse=gh,
-            cage=cage_obj,
             bed=bed_obj,
             status="active"
         )
@@ -180,7 +162,6 @@ def sensor_list(request):
             title=f"Độ ẩm không khí quá khô ({hum}%) tại {loc_str}",
             message=f"Độ ẩm không khí giảm còn {hum}%, cây bị mất nước nhanh. Cần kích hoạt hệ thống phun ẩm.",
             greenhouse=gh,
-            cage=cage_obj,
             bed=bed_obj,
             status="active"
         )
@@ -194,7 +175,6 @@ def sensor_list(request):
             title=f"Độ ẩm giá thể rễ khô cằn ({soil}%) tại {loc_str}",
             message=f"Độ ẩm vùng rễ giảm còn {soil}% (dưới ngưỡng 30%). Kích hoạt tưới nhỏ giọt tự động.",
             greenhouse=gh,
-            cage=cage_obj,
             bed=bed_obj,
             status="active"
         )
@@ -216,7 +196,6 @@ def sensor_list(request):
                 reference_id=str(alt.id),
                 reference_type="Alert",
                 greenhouse_id=gh,
-                cage_id=cage_obj,
                 bed_id=bed_obj
             )
         except Exception:
@@ -248,11 +227,6 @@ def get_latest_sensor(request):
             filter_dict['greenhouse'] = ObjectId(query.get('greenhouse'))
         except Exception:
             pass
-    if query.get('cage'):
-        try:
-            filter_dict['cage'] = ObjectId(query.get('cage'))
-        except Exception:
-            pass
     if query.get('bed'):
         try:
             filter_dict['bed'] = ObjectId(query.get('bed'))
@@ -274,7 +248,7 @@ def get_latest_sensor(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def get_sensor_summary(request):
-    """Lấy số liệu vi khí hậu mới nhất và thống kê trung bình theo phân cấp: Toàn trại -> Nhà kính -> Lồng -> Luống"""
+    """Lấy số liệu vi khí hậu mới nhất và thống kê trung bình theo phân cấp: Toàn trại -> Nhà kính -> Luống"""
     assigned_gh = get_user_assigned_greenhouse_id(request.user)
     if assigned_gh is False:
         return Response({
@@ -284,18 +258,12 @@ def get_sensor_summary(request):
 
     query = request.GET
     gh_id = str(assigned_gh) if assigned_gh else query.get('greenhouse')
-    cage_id = query.get('cage')
     bed_id = query.get('bed')
 
     filter_dict = {}
     if gh_id:
         try:
             filter_dict['greenhouse'] = ObjectId(gh_id)
-        except Exception:
-            pass
-    if cage_id:
-        try:
-            filter_dict['cage'] = ObjectId(cage_id)
         except Exception:
             pass
     if bed_id:
@@ -309,15 +277,7 @@ def get_sensor_summary(request):
     is_fallback = False
 
     # 2. Cơ chế Fallback phân cấp thông minh
-    if not latest and bed_id and cage_id:
-        latest = SensorReading.objects(
-            greenhouse=filter_dict.get('greenhouse'),
-            cage=filter_dict.get('cage')
-        ).order_by('-recordedAt').first()
-        if latest:
-            is_fallback = True
-
-    if not latest and (bed_id or cage_id) and gh_id:
+    if not latest and bed_id and gh_id:
         latest = SensorReading.objects(greenhouse=filter_dict.get('greenhouse')).order_by('-recordedAt').first()
         if latest:
             is_fallback = True
@@ -335,8 +295,6 @@ def get_sensor_summary(request):
     avg_filter = {}
     if gh_id and filter_dict.get('greenhouse'):
         avg_filter['greenhouse'] = filter_dict['greenhouse']
-    if cage_id and filter_dict.get('cage'):
-        avg_filter['cage'] = filter_dict['cage']
     if bed_id and filter_dict.get('bed'):
         avg_filter['bed'] = filter_dict['bed']
 
@@ -432,11 +390,6 @@ def alert_list(request):
         elif query.get('greenhouse'):
             try:
                 filter_dict['greenhouse'] = ObjectId(query.get('greenhouse'))
-            except Exception:
-                pass
-        if query.get('cage'):
-            try:
-                filter_dict['cage'] = ObjectId(query.get('cage'))
             except Exception:
                 pass
         if query.get('bed'):

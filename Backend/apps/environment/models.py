@@ -12,7 +12,6 @@ class SensorReading(Document):
         'strict': False,
         'indexes': [
             'greenhouse',
-            'cage',
             'bed',
             'cropCycle',
             '-recordedAt',
@@ -21,7 +20,6 @@ class SensorReading(Document):
     }
 
     greenhouse = ReferenceField('Greenhouse', required=True)
-    cage = ReferenceField('GreenhouseCage', default=None)
     bed = ReferenceField('Bed', default=None)
     cropCycle = ReferenceField('CropCycle', default=None)
     temperature = FloatField(required=True)
@@ -69,7 +67,6 @@ class Alert(Document):
     title = StringField(required=True)
     message = StringField(required=True)
     greenhouse = ReferenceField('Greenhouse', default=None)
-    cage = ReferenceField('GreenhouseCage', default=None)
     bed = ReferenceField('Bed', default=None)
     cropCycle = ReferenceField('CropCycle', default=None)
     status = StringField(
