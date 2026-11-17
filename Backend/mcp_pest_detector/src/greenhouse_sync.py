@@ -109,7 +109,6 @@ class GreenhouseSyncClient:
     async def create_notification(
         self,
         greenhouse_id: Optional[str],
-        cage_id: Optional[str],
         bed_id: str,
         task_type: str,
         message: str,
@@ -122,7 +121,6 @@ class GreenhouseSyncClient:
         endpoint = "notification"
         payload = {
             "greenhouseId": greenhouse_id,
-            "cageId": cage_id,
             "bedId": bed_id,
             "taskType": task_type,
             "message": message
@@ -134,7 +132,6 @@ class GreenhouseSyncClient:
         bed_id: str,
         diagnosis_result: Dict[str, Any],
         greenhouse_id: Optional[str] = None,
-        cage_id: Optional[str] = None,
         user_token: Optional[str] = None
     ) -> Dict[str, Any]:
         """
@@ -159,7 +156,6 @@ class GreenhouseSyncClient:
             alert_msg = f"CẢNH BÁO BỆNH HẠI: Luống {bed_id} phát hiện {disease_name}. {summary}"
             notif_res = await self.create_notification(
                 greenhouse_id=greenhouse_id,
-                cage_id=cage_id,
                 bed_id=bed_id,
                 task_type=task_type,
                 message=alert_msg,

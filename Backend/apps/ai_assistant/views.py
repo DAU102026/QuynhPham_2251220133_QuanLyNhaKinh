@@ -58,7 +58,7 @@ def get_quick_prompts(request):
                 {"label": "🎯 Hướng dẫn Train AI", "prompt": "Hướng dẫn tôi quy trình và cấu trúc dataset để train dữ liệu sâu bệnh cho mô hình AI."}
             ])
         prompts.extend([
-            {"label": "🏛️ Quy mô cơ sở nhà kính", "prompt": "Hiện tại trang trại của mình có mấy nhà kính, lồng màng và luống đất?"},
+            {"label": "🏛️ Quy mô cơ sở nhà kính", "prompt": "Hiện tại trang trại của mình có mấy nhà kính và luống đất?"},
             {"label": "👷 Phân công nhân sự", "prompt": "Ai đang phụ trách các nhà kính trong trang trại?"},
             {"label": "🛡️ Sâu bệnh chưa xử lý", "prompt": "Cho tôi biết hiện giờ có sâu bệnh nào đang chưa xử lý?"},
             {"label": "🌡️ Nhiệt độ nhà kính", "prompt": "Nhiệt độ và độ ẩm nhà kính hiện tại thế nào?"},

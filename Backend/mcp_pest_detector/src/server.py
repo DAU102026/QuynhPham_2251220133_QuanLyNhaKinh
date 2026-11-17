@@ -78,7 +78,6 @@ async def sync_diagnosis_to_greenhouse(
     bed_id: str,
     diagnosis_json_str: str,
     greenhouse_id: str = "",
-    cage_id: str = "",
     user_access_token: str = ""
 ) -> str:
     """
@@ -89,7 +88,6 @@ async def sync_diagnosis_to_greenhouse(
         bed_id: Mã ID của luống đất trong hệ thống (MongoDB ObjectId).
         diagnosis_json_str: Chuỗi JSON kết quả trả về từ tool 'diagnose_plant_disease'.
         greenhouse_id: (Tùy chọn) Mã ID của nhà kính chứa luống rau.
-        cage_id: (Tùy chọn) Mã ID của lồng kính.
         user_access_token: (Tùy chọn) Token người dùng đang thao tác. Nếu để trống, hệ thống sẽ tự động dùng Bot Service Account.
 
     Returns:
@@ -105,7 +103,6 @@ async def sync_diagnosis_to_greenhouse(
             bed_id=bed_id,
             diagnosis_result=diagnosis_data,
             greenhouse_id=greenhouse_id or None,
-            cage_id=cage_id or None,
             user_token=user_access_token or None
         )
         return json.dumps(res, ensure_ascii=False, indent=2)

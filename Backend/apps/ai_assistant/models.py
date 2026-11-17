@@ -22,7 +22,6 @@ class PestObservation(Document):
 
     cropCycle = ReferenceField('CropCycle', default=None)
     greenhouse = ReferenceField('Greenhouse', default=None)
-    cage = ReferenceField('GreenhouseCage', default=None)
     bed = ReferenceField('Bed', default=None)
     pestType = StringField(required=True)
     severity = StringField(

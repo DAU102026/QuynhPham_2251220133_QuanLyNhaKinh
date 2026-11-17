@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import * as XLSX from "xlsx";
 import api from "../api/client";
 import useRealtime from "../hooks/useRealtime";
@@ -9,7 +9,11 @@ import CascadingFilterBar from "../components/common/CascadingFilterBar";
 import LoadingButton from "../components/common/LoadingButton";
 import ActionConfirmModal from "../components/common/ActionConfirmModal";
 import PestDetailModal from "../components/pest/PestDetailModal";
+import Pagination, { paginateItems } from "../components/common/Pagination";
 import "./CarePage.css";
+
+const CARE_PAGE_SIZE = 10;
+const PEST_PAGE_SIZE = 12;
 
 export default function CarePage() {
   const { isStaffOrHigher, isManagerOrHigher, user } = usePermission();
@@ -19,7 +23,6 @@ export default function CarePage() {
   const [pests, setPests] = useState([]);
   const [selectedPest, setSelectedPest] = useState(null);
   const [greenhouses, setGreenhouses] = useState([]);
-  const [cages, setCages] = useState([]);
   const [beds, setBeds] = useState([]);
   const [cycles, setCycles] = useState([]);
   const [crops, setCrops] = useState([]);
@@ -27,6 +30,8 @@ export default function CarePage() {
 
   // View mode and filters
   const [viewMode, setViewMode] = useState("grouped"); // 'grouped' | 'table'
+  const [carePage, setCarePage] = useState(1);
+  const [pestPage, setPestPage] = useState(1);
   const [myTasksOnly, setMyTasksOnly] = useState(false);
   const [careShiftFilter, setCareShiftFilter] = useState("all"); // 'all' | 'morning' | 'afternoon'
   const [careStatusFilter, setCareStatusFilter] = useState("all"); // 'all' | 'overdue' | 'scheduled' | 'in_progress' | 'completed' | 'delayed' | 'cancelled'
@@ -71,10 +76,22 @@ export default function CarePage() {
 
   const [previewImage, setPreviewImage] = useState(null);
 
+  // Dropdown More Actions menu for table view
+  const [openCareActionMenuId, setOpenCareActionMenuId] = useState(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (!e.target.closest(".care-more-actions-wrapper")) {
+        setOpenCareActionMenuId(null);
+      }
+    };
+    document.addEventListener("click", handleOutsideClick);
+    return () => document.removeEventListener("click", handleOutsideClick);
+  }, []);
+
   // Cascading Filter Hierarchy State
   const [cascadeFilters, setCascadeFilters] = useState({
     greenhouseId: "all",
-    cageId: "all",
     bedId: "all",
     cropCycleId: "all",
     cropName: "all",
@@ -82,7 +99,6 @@ export default function CarePage() {
 
   const cascadeState = useCascadingFilter({
     greenhouses,
-    cages,
     beds,
     cropCycles: cycles,
     crops,
@@ -91,6 +107,8 @@ export default function CarePage() {
   });
 
   const [showCareForm, setShowCareForm] = useState(false);
+  const [bedDropdownOpen, setBedDropdownOpen] = useState(false);
+  const bedDropdownRef = useRef(null);
   const [showPestForm, setShowPestForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -114,7 +132,6 @@ export default function CarePage() {
   const [careCommon, setCareCommon] = useState({
     bed: "",
     beds: [],
-    cageFilter: "",
     cropCycle: "",
     performedBy: user?.name || "Kỹ thuật viên chăm sóc",
     assignedTo: user?._id || user?.id || "",
@@ -214,14 +231,13 @@ export default function CarePage() {
 
   const loadData = async (isInitial = false) => {
     try {
-      const [careRes, pestRes, bedRes, cycleRes, cropRes, ghRes, cageRes, userRes] = await Promise.all([
+      const [careRes, pestRes, bedRes, cycleRes, cropRes, ghRes, userRes] = await Promise.all([
         api.get("/care-task?limit=300", { silent: !isInitial }),
         api.get("/pest?limit=200", { silent: !isInitial }),
         api.get("/bed?limit=100", { silent: !isInitial }),
         api.get("/crop-cycle?limit=100", { silent: !isInitial }),
         api.get("/crop?limit=100", { silent: !isInitial }),
         api.get("/greenhouse?limit=100", { silent: !isInitial }),
-        api.get("/greenhousecage?limit=100", { silent: !isInitial }),
         api.get("/user?role=staff&limit=100", { silent: !isInitial }).catch(() => ({ data: { data: [] } })),
       ]);
       setCareTasks(careRes.data?.data || []);
@@ -230,7 +246,6 @@ export default function CarePage() {
       setCycles(cycleRes.data?.data || []);
       setCrops(cropRes.data?.data || []);
       setGreenhouses(ghRes.data?.data || []);
-      setCages(cageRes.data?.data || []);
       setStaffList(userRes.data?.data || userRes.data?.users || []);
     } catch (err) {
       console.error("Lỗi tải dữ liệu chăm sóc / sâu bệnh:", err);
@@ -309,21 +324,7 @@ export default function CarePage() {
         if (taskGhId !== String(cascadeFilters.greenhouseId)) return false;
       }
 
-      // 2. Cascading Cage filter
-      if (cascadeFilters.cageId !== "all") {
-        let taskCageId = "";
-        if (task.bed) {
-          const bedObj = beds.find((b) => String(b._id || b.id) === getRefId(task.bed));
-          taskCageId = getRefId(bedObj?.cage);
-        }
-        if (!taskCageId && task.cropCycle) {
-          const cycleObj = cycles.find((c) => String(c._id || c.id) === getRefId(task.cropCycle));
-          taskCageId = getRefId(cycleObj?.cage);
-        }
-        if (taskCageId !== String(cascadeFilters.cageId)) return false;
-      }
-
-      // 3. Cascading Bed filter
+      // 2. Cascading Bed filter
       if (cascadeFilters.bedId !== "all") {
         const bId = getRefId(task.bed);
         if (bId !== String(cascadeFilters.bedId)) return false;
@@ -399,11 +400,16 @@ export default function CarePage() {
     });
   }, [careTasks, myTasksOnly, cascadeFilters, careShiftFilter, careStatusFilter, careTypeFilter, searchQuery, beds, cycles, user]);
 
+  const paginatedCareTasks = useMemo(
+    () => paginateItems(filteredCareTasks, carePage, CARE_PAGE_SIZE),
+    [filteredCareTasks, carePage]
+  );
+
   // Grouped Care Tasks: Date -> Shift -> Location -> Activities
   const groupedCareTasks = useMemo(() => {
     const groups = {};
 
-    filteredCareTasks.forEach((task) => {
+    paginatedCareTasks.forEach((task) => {
       // Determine date key
       let dateKey = task.taskDate;
       if (!dateKey && task.performedAt) {
@@ -447,7 +453,55 @@ export default function CarePage() {
     // Convert to sorted array of dates descending
     const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
     return sortedDates.map((d) => groups[d]);
-  }, [filteredCareTasks]);
+  }, [paginatedCareTasks]);
+
+  useEffect(() => {
+    setCarePage(1);
+  }, [activeTab, viewMode, searchQuery, myTasksOnly, careShiftFilter, careStatusFilter, careTypeFilter, cascadeFilters]);
+
+  useEffect(() => {
+    setPestPage(1);
+  }, [activeTab, searchQuery, pestStatusFilter, pestSeverityFilter, cascadeFilters]);
+
+  useEffect(() => {
+    if (!bedDropdownOpen) return;
+    const handleClickOutside = (event) => {
+      if (bedDropdownRef.current && !bedDropdownRef.current.contains(event.target)) {
+        setBedDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [bedDropdownOpen]);
+
+  useEffect(() => {
+    if (!showCareForm) setBedDropdownOpen(false);
+  }, [showCareForm]);
+
+  const filteredCareCycles = useMemo(() => {
+    const selectedBedIds = new Set(
+      (careCommon.beds?.length ? careCommon.beds : careCommon.bed ? [careCommon.bed] : []).map((id) => String(id))
+    );
+    if (selectedBedIds.size === 0) return [];
+    return cycles.filter((c) => {
+      if (c.status !== "ACTIVE" && c.status !== "HARVESTING") return false;
+      const primaryBedId = String(c.bed?._id || c.bed || "");
+      if (primaryBedId && selectedBedIds.has(primaryBedId)) return true;
+      if (Array.isArray(c.allocations)) {
+        return c.allocations.some((a) => {
+          const allocBedId = String(a.bed?._id || a.bed || a.bedId || "");
+          return allocBedId && selectedBedIds.has(allocBedId);
+        });
+      }
+      return false;
+    });
+  }, [cycles, careCommon.beds, careCommon.bed]);
+
+  useEffect(() => {
+    if (careCommon.cropCycle && !filteredCareCycles.some((c) => String(c._id) === String(careCommon.cropCycle))) {
+      setCareCommon((prev) => ({ ...prev, cropCycle: "" }));
+    }
+  }, [careCommon.cropCycle, filteredCareCycles]);
 
   // Filtered Pests
   const filteredPests = useMemo(() => {
@@ -466,21 +520,7 @@ export default function CarePage() {
         if (pestGhId !== String(cascadeFilters.greenhouseId)) return false;
       }
 
-      // 2. Cascading Cage filter
-      if (cascadeFilters.cageId !== "all") {
-        let pestCageId = "";
-        if (pest.bed) {
-          const bedObj = beds.find((b) => String(b._id || b.id) === getRefId(pest.bed));
-          pestCageId = getRefId(bedObj?.cage);
-        }
-        if (!pestCageId && pest.cropCycle) {
-          const cycleObj = cycles.find((c) => String(c._id || c.id) === getRefId(pest.cropCycle));
-          pestCageId = getRefId(cycleObj?.cage);
-        }
-        if (pestCageId !== String(cascadeFilters.cageId)) return false;
-      }
-
-      // 3. Cascading Bed filter
+      // 2. Cascading Bed filter (Pest)
       if (cascadeFilters.bedId !== "all") {
         const bId = getRefId(pest.bed);
         if (bId !== String(cascadeFilters.bedId)) return false;
@@ -583,7 +623,6 @@ export default function CarePage() {
       setCareCommon({
         bed: "",
         beds: [],
-        cageFilter: "",
         cropCycle: "",
         performedBy: user?.name || "Kỹ thuật viên chăm sóc",
         assignedTo: user?._id || user?.id || "",
@@ -1263,14 +1302,12 @@ export default function CarePage() {
           filters={cascadeFilters}
           options={{
             greenhouses,
-            cages,
             beds,
             cropCycles: cycles,
             crops,
           }}
           cascadeState={cascadeState}
           showGreenhouse={true}
-          showCage={true}
           showBed={true}
           showCropCycle={true}
           showCrop={true}
@@ -1418,10 +1455,15 @@ export default function CarePage() {
         </div>
       )}
 
-      {/* ── 4. FORM CHĂM SÓC ĐA NHIỆM ── */}
+      {/* ── 4. FORM CHĂM SÓC ĐA NHIỆM (MODAL) ── */}
       {showCareForm && activeTab === "care" && (
-        <form className="agri-form-card" onSubmit={handleCreateCareTask}>
-          <div className="agri-form-header">
+        <div className="care-modal-overlay" onClick={() => setShowCareForm(false)}>
+          <form
+            className="care-task-modal-card"
+            onSubmit={handleCreateCareTask}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="agri-form-header">
             <div className="agri-header-info">
               <div className="agri-header-icon">💧</div>
               <div className="agri-header-text">
@@ -1499,14 +1541,7 @@ export default function CarePage() {
 
                 {/* Người phụ trách */}
                 <div className="agri-field">
-                  <label className="agri-label">
-                    Người phụ trách{" "}
-                    {isManagerOrHigher && (
-                      <span style={{ fontSize: "11px", color: "#0284c7", fontWeight: 600 }}>
-                        (Chỉ thông báo cho người này)
-                      </span>
-                    )}
-                  </label>
+                  <label className="agri-label">Người phụ trách</label>
                   {isManagerOrHigher && staffList.length > 0 ? (
                     <select
                       className="agri-select"
@@ -1544,127 +1579,155 @@ export default function CarePage() {
                   )}
                 </div>
 
-                {/* Lồng kính */}
+                {/* Nhà kính (Chọn để lọc luống) */}
                 <div className="agri-field">
-                  <label className="agri-label">Lồng kính (Tùy chọn lọc)</label>
+                  <label className="agri-label">Nhà kính <span className="agri-required">*</span></label>
                   <select
                     className="agri-select"
-                    value={careCommon.cageFilter || ""}
+                    value={careCommon.ghFilter || ""}
                     onChange={(e) => {
-                      const cId = e.target.value;
-                      setCareCommon({ ...careCommon, cageFilter: cId });
+                      setBedDropdownOpen(false);
+                      setCareCommon({
+                        ...careCommon,
+                        ghFilter: e.target.value,
+                        beds: [],
+                        bed: "",
+                      });
                     }}
                   >
-                    <option value="">-- Tất cả lồng kính --</option>
-                    {cages.map((cg) => (
-                      <option key={cg._id} value={cg._id}>
-                        {cg.name}
+                    <option value="">-- Chọn nhà kính --</option>
+                    {greenhouses.map((gh) => (
+                      <option key={gh._id} value={gh._id}>
+                        {gh.name}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Chọn nhiều luống hoặc 1 luống */}
-                <div className="agri-field" style={{ gridColumn: "span 2" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                    <label className="agri-label" style={{ margin: 0 }}>
-                      Luống canh tác thực hiện ({careCommon.beds.length > 0 ? `${careCommon.beds.length} luống đã chọn` : "Chưa chọn"}) <span className="agri-required">*</span>
-                    </label>
-                    {careCommon.cageFilter && (
-                      <button
-                        type="button"
-                        style={{
-                          background: "#e0f2fe",
-                          color: "#0369a1",
-                          border: "1px solid #bae6fd",
-                          borderRadius: "4px",
-                          fontSize: "11px",
-                          padding: "2px 8px",
-                          cursor: "pointer",
-                          fontWeight: 600,
-                        }}
-                        onClick={() => {
-                          const cageBeds = beds.filter(b => String(b.cage?._id || b.cage) === String(careCommon.cageFilter));
-                          const cageBedIds = cageBeds.map(b => b._id);
-                          setCareCommon({
-                            ...careCommon,
-                            beds: Array.from(new Set([...careCommon.beds, ...cageBedIds])),
-                            bed: cageBedIds[0] || careCommon.bed,
-                          });
-                        }}
-                      >
-                        ✓ Chọn tất cả luống trong lồng này
-                      </button>
-                    )}
-                  </div>
-                  <div style={{
-                    maxHeight: "120px",
-                    overflowY: "auto",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: "8px",
-                    padding: "6px 10px",
-                    background: "#ffffff",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "6px"
-                  }}>
-                    {beds
-                      .filter(b => !careCommon.cageFilter || String(b.cage?._id || b.cage) === String(careCommon.cageFilter))
-                      .map((b) => {
-                        const isChecked = careCommon.beds.includes(b._id);
-                        return (
-                          <label
-                            key={b._id}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "5px",
-                              padding: "3px 8px",
-                              borderRadius: "6px",
-                              background: isChecked ? "#dcfce7" : "#f1f5f9",
-                              border: isChecked ? "1px solid #86efac" : "1px solid #e2e8f0",
-                              fontSize: "12px",
-                              cursor: "pointer",
-                              userSelect: "none"
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => {
-                                const newBeds = e.target.checked
-                                  ? [...careCommon.beds, b._id]
-                                  : careCommon.beds.filter(id => id !== b._id);
-                                setCareCommon({
-                                  ...careCommon,
-                                  beds: newBeds,
-                                  bed: newBeds[0] || "",
-                                });
-                              }}
-                            />
-                            <span>{b.name}</span>
-                          </label>
-                        );
-                      })}
-                  </div>
-                </div>
+                {/* Luống canh tác thực hiện (Multi-select Dropdown có checkbox, phụ thuộc Nhà kính) */}
+                {(() => {
+                  const ghBeds = careCommon.ghFilter
+                    ? beds.filter((b) => String(b.greenhouse?._id || b.greenhouse) === String(careCommon.ghFilter))
+                    : [];
+                  const selectedGhBeds = ghBeds.filter((b) => careCommon.beds.includes(b._id));
+                  const triggerLabel = !careCommon.ghFilter
+                    ? "-- Vui lòng chọn nhà kính trước --"
+                    : ghBeds.length === 0
+                    ? "-- Nhà kính này chưa có luống --"
+                    : selectedGhBeds.length === 0
+                    ? "-- Chọn luống canh tác --"
+                    : selectedGhBeds.length <= 2
+                    ? selectedGhBeds.map((b) => b.name).join(", ")
+                    : `Đã chọn ${selectedGhBeds.length} luống (${selectedGhBeds.slice(0, 2).map((b) => b.name).join(", ")}...)`;
+
+                  return (
+                    <div className="agri-field" style={{ gridColumn: "span 2" }} ref={bedDropdownRef}>
+                      <label className="agri-label">
+                        Luống canh tác thực hiện ({careCommon.beds.length > 0 ? `${careCommon.beds.length} luống đã chọn` : "Chưa chọn"}) <span className="agri-required">*</span>
+                      </label>
+                      <div className="care-multi-select-wrap">
+                        <button
+                          type="button"
+                          className={`agri-select care-multi-select-trigger ${!careCommon.ghFilter || ghBeds.length === 0 ? "is-disabled" : ""} ${bedDropdownOpen ? "is-open" : ""}`}
+                          disabled={!careCommon.ghFilter || ghBeds.length === 0}
+                          onClick={() => setBedDropdownOpen((prev) => !prev)}
+                          title={selectedGhBeds.map((b) => b.name).join(", ") || triggerLabel}
+                        >
+                          <span className="care-multi-select-text">{triggerLabel}</span>
+                          <span className="care-multi-select-caret">▾</span>
+                        </button>
+
+                        {bedDropdownOpen && careCommon.ghFilter && ghBeds.length > 0 && (
+                          <div className="care-multi-select-menu">
+                            {ghBeds.length > 1 && (
+                              <div className="care-multi-select-toolbar">
+                                <button
+                                  type="button"
+                                  className="care-multi-select-action"
+                                  onClick={() => {
+                                    const allIds = ghBeds.map((b) => b._id);
+                                    setCareCommon({
+                                      ...careCommon,
+                                      beds: allIds,
+                                      bed: allIds[0] || "",
+                                    });
+                                  }}
+                                >
+                                  ✓ Chọn tất cả ({ghBeds.length})
+                                </button>
+                                {careCommon.beds.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className="care-multi-select-action clear"
+                                    onClick={() => {
+                                      setCareCommon({
+                                        ...careCommon,
+                                        beds: [],
+                                        bed: "",
+                                      });
+                                    }}
+                                  >
+                                    Bỏ chọn
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="care-multi-select-list">
+                              {ghBeds.map((b) => {
+                                const isChecked = careCommon.beds.includes(b._id);
+                                return (
+                                  <label
+                                    key={b._id}
+                                    className={`care-multi-select-option ${isChecked ? "is-checked" : ""}`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={(e) => {
+                                        const newBeds = e.target.checked
+                                          ? [...careCommon.beds, b._id]
+                                          : careCommon.beds.filter((id) => id !== b._id);
+                                        setCareCommon({
+                                          ...careCommon,
+                                          beds: newBeds,
+                                          bed: newBeds[0] || "",
+                                        });
+                                      }}
+                                    />
+                                    <span>{b.name}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Vụ trồng liên quan */}
                 <div className="agri-field">
                   <label className="agri-label">Vụ trồng liên quan</label>
                   <select
                     className="agri-select"
+                    disabled={careCommon.beds.length === 0 && !careCommon.bed}
                     value={careCommon.cropCycle}
                     onChange={(e) => setCareCommon({ ...careCommon, cropCycle: e.target.value })}
                   >
-                    <option value="">-- Chọn vụ trồng đang diễn ra --</option>
-                    {cycles
-                      .filter((c) => c.status === "ACTIVE" || c.status === "HARVESTING")
-                      .map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {c.cycleCode} — {c.name} ({c.status === "ACTIVE" ? "Đang trồng" : "Đang thu hoạch"})
-                        </option>
-                      ))}
+                    <option value="">
+                      {careCommon.beds.length === 0 && !careCommon.bed
+                        ? "-- Vui lòng chọn luống canh tác trước --"
+                        : filteredCareCycles.length === 0
+                        ? "-- Không có vụ trồng đang diễn ra trên luống đã chọn --"
+                        : "-- Chọn vụ trồng đang diễn ra --"}
+                    </option>
+                    {filteredCareCycles.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.cycleCode} — {c.name} ({c.status === "ACTIVE" ? "Đang trồng" : "Đang thu hoạch"})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1905,12 +1968,18 @@ export default function CarePage() {
             </LoadingButton>
           </div>
         </form>
+        </div>
       )}
 
-      {/* ── 5. FORM BÁO CÁO SÂU BỆNH IPM ── */}
+      {/* ── 5. FORM BÁO CÁO SÂU BỆNH IPM (MODAL) ── */}
       {showPestForm && activeTab === "pest" && (
-        <form className="agri-form-card" onSubmit={handleCreatePest}>
-          <div className="agri-form-header">
+        <div className="care-modal-overlay" onClick={() => setShowPestForm(false)}>
+          <form
+            className="care-task-modal-card"
+            onSubmit={handleCreatePest}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="agri-form-header">
             <div className="agri-header-info">
               <div className="agri-header-icon" style={{ background: "#78350f" }}>🐛</div>
               <div className="agri-header-text">
@@ -2126,6 +2195,7 @@ export default function CarePage() {
             </LoadingButton>
           </div>
         </form>
+        </div>
       )}
 
       {/* ── 6. TAB 1: DANH SÁCH NHẬT KÝ CHĂM SÓC ── */}
@@ -2280,28 +2350,37 @@ export default function CarePage() {
               </p>
             </div>
           )}
+
+          <Pagination
+            currentPage={carePage}
+            totalItems={filteredCareTasks.length}
+            pageSize={CARE_PAGE_SIZE}
+            onPageChange={setCarePage}
+            itemLabel="hoạt động chăm sóc"
+          />
         </div>
       )}
 
       {/* ── 7. TAB 1: DANH SÁCH DẠNG BẢNG CHI TIẾT (TABLE VIEW) ── */}
       {activeTab === "care" && viewMode === "table" && (
+        <>
         <div className="care-table-card">
           <div className="care-table-responsive">
             <table className="care-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 220 }}>Hoạt động & Tiêu đề</th>
-                  <th style={{ minWidth: 160 }}>Vị trí canh tác</th>
-                  <th style={{ minWidth: 110 }}>Ca làm</th>
-                  <th style={{ minWidth: 110 }}>Định lượng</th>
-                  <th style={{ minWidth: 150 }}>Người phụ trách</th>
-                  <th style={{ minWidth: 140 }}>Thời gian</th>
-                  <th style={{ minWidth: 150 }}>Trạng thái</th>
-                  <th style={{ minWidth: 160, textAlign: "right" }}>Thao tác</th>
+                  <th style={{ minWidth: 200 }}>Hoạt động & Tiêu đề</th>
+                  <th style={{ minWidth: 150 }}>Vị trí canh tác</th>
+                  <th style={{ minWidth: 90 }}>Ca làm</th>
+                  <th style={{ minWidth: 95 }}>Định lượng</th>
+                  <th style={{ minWidth: 140 }}>Người phụ trách</th>
+                  <th style={{ minWidth: 105 }}>Thời gian</th>
+                  <th style={{ minWidth: 130 }}>Trạng thái</th>
+                  <th style={{ width: 140, minWidth: 140, maxWidth: 140, textAlign: "center" }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredCareTasks.map((t) => (
+                {paginatedCareTasks.map((t) => (
                   <tr key={t._id}>
                     {/* Activity & Title */}
                     <td>
@@ -2395,76 +2474,162 @@ export default function CarePage() {
                     </td>
 
                     {/* Actions */}
-                    <td style={{ textAlign: "right" }}>
-                      <div className="care-actions-cell" style={{ justifyContent: "flex-end", gap: 4 }}>
-                        <button
-                          type="button"
-                          className="care-btn-ghost"
-                          style={{ padding: "4px 8px", fontSize: "11px" }}
-                          onClick={() => setDetailModal({ isOpen: true, task: t })}
-                          title="Xem chi tiết & Lịch sử"
-                        >
-                          👁️
-                        </button>
-
-                        {!t.isLocked && (t.status === "scheduled" || t.status === "pending" || t.status === "delayed") && (
+                    <td style={{ textAlign: "center", position: "relative" }}>
+                      <div className="care-actions-cell" style={{ justifyContent: "center", gap: 6, position: "relative" }}>
+                        {/* Primary context-aware action button */}
+                        {t.status === "in_progress" ? (
+                          <button
+                            type="button"
+                            className="btn-complete-early"
+                            style={{ padding: "5px 10px", fontSize: "11.5px", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 3, borderRadius: "6px" }}
+                            onClick={() => handleOpenCompleteModal(t)}
+                            title="Xác nhận hoàn thành ca làm việc"
+                          >
+                            ✓ Hoàn thành
+                          </button>
+                        ) : !t.isLocked && (t.status === "scheduled" || t.status === "pending" || t.status === "delayed") ? (
                           <button
                             type="button"
                             className="care-btn-ghost"
-                            style={{ padding: "4px 8px", fontSize: "11px", background: "#e0f2fe", borderColor: "#bae6fd", color: "#0369a1" }}
+                            style={{ padding: "5px 10px", fontSize: "11.5px", fontWeight: 600, background: "#e0f2fe", borderColor: "#bae6fd", color: "#0369a1", display: "inline-flex", alignItems: "center", gap: 3, borderRadius: "6px" }}
                             onClick={() => handleStartTask(t)}
                             title="Bắt đầu thực hiện ca làm việc này"
                           >
                             ▶️ Bắt đầu
                           </button>
-                        )}
-
-                        {!t.isLocked && t.status !== "completed" && t.status !== "cancelled" && (
-                          <>
-                            <button
-                              type="button"
-                              className="btn-complete-early"
-                              style={{ padding: "4px 8px", fontSize: "11px" }}
-                              onClick={() => handleOpenCompleteModal(t)}
-                              title="Xác nhận hoàn thành ca làm kèm ảnh chụp minh chứng"
-                            >
-                              ✓ Xong
-                            </button>
-                            <button
-                              type="button"
-                              className="care-btn-ghost"
-                              style={{ padding: "4px 8px", fontSize: "11px", color: "#c2410c", borderColor: "#fed7aa" }}
-                              onClick={() => handleOpenDelayModal(t)}
-                              title="Tạm hoãn ca làm việc (Yêu cầu nhập lý do)"
-                            >
-                              ⏸️ Hoãn
-                            </button>
-                          </>
-                        )}
-
-                        {!t.isLocked && isManagerOrHigher && t.status !== "completed" && t.status !== "cancelled" && (
+                        ) : (
                           <button
                             type="button"
                             className="care-btn-ghost"
-                            style={{ padding: "4px 8px", fontSize: "11px", color: "#0284c7" }}
-                            onClick={() => handleOpenDelegateModal(t)}
-                            title="Chuyển giao cho nhân viên khác trong nhà kính"
+                            style={{ padding: "5px 10px", fontSize: "11.5px", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 3, borderRadius: "6px" }}
+                            onClick={() => setDetailModal({ isOpen: true, task: t })}
+                            title="Xem chi tiết & Lịch sử ca làm"
                           >
-                            🔄 Chuyển
+                            👁️ Chi tiết
                           </button>
                         )}
 
-                        {/* Delete button: ONLY FOR MANAGERS, NEVER FOR COMPLETED OR LOCKED TASKS */}
-                        {isManagerOrHigher && !t.isLocked && t.status !== "completed" && (
+                        {/* More actions dropdown (...) */}
+                        <div className="care-more-actions-wrapper" style={{ position: "relative" }}>
                           <button
                             type="button"
-                            className="btn-delete-row"
-                            onClick={() => triggerDeleteTask(t)}
-                            title="Xóa công việc chưa hoàn thành"
+                            className="care-btn-more-actions"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenCareActionMenuId(openCareActionMenuId === t._id ? null : t._id);
+                            }}
+                            title="Thao tác khác"
+                            style={{
+                              width: "28px",
+                              height: "28px",
+                              padding: 0,
+                              borderRadius: "6px",
+                              border: "1px solid #cbd5e1",
+                              background: openCareActionMenuId === t._id ? "#e2e8f0" : "#ffffff",
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontSize: "14px",
+                              color: "#475569",
+                              fontWeight: "bold"
+                            }}
                           >
-                            🗑️
+                            •••
                           </button>
-                        )}
+
+                          {openCareActionMenuId === t._id && (
+                            <div
+                              className="care-action-dropdown-menu"
+                              style={{
+                                position: "absolute",
+                                right: 0,
+                                top: "calc(100% + 4px)",
+                                minWidth: "175px",
+                                backgroundColor: "#ffffff",
+                                borderRadius: "8px",
+                                boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+                                border: "1px solid #e2e8f0",
+                                zIndex: 100,
+                                padding: "5px",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "2px",
+                                textAlign: "left"
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                className="care-dropdown-item"
+                                onClick={() => {
+                                  setDetailModal({ isOpen: true, task: t });
+                                  setOpenCareActionMenuId(null);
+                                }}
+                              >
+                                👁️ Xem chi tiết
+                              </button>
+
+                              {!t.isLocked && t.status !== "completed" && t.status !== "cancelled" && t.status !== "in_progress" && (
+                                <button
+                                  type="button"
+                                  className="care-dropdown-item"
+                                  onClick={() => {
+                                    handleOpenCompleteModal(t);
+                                    setOpenCareActionMenuId(null);
+                                  }}
+                                >
+                                  ✓ Hoàn thành
+                                </button>
+                              )}
+
+                              {!t.isLocked && t.status !== "completed" && t.status !== "cancelled" && t.status !== "delayed" && (
+                                <button
+                                  type="button"
+                                  className="care-dropdown-item"
+                                  style={{ color: "#c2410c" }}
+                                  onClick={() => {
+                                    handleOpenDelayModal(t);
+                                    setOpenCareActionMenuId(null);
+                                  }}
+                                >
+                                  ⏸️ Tạm hoãn ca làm
+                                </button>
+                              )}
+
+                              {!t.isLocked && isManagerOrHigher && t.status !== "completed" && t.status !== "cancelled" && (
+                                <button
+                                  type="button"
+                                  className="care-dropdown-item"
+                                  style={{ color: "#0284c7" }}
+                                  onClick={() => {
+                                    handleOpenDelegateModal(t);
+                                    setOpenCareActionMenuId(null);
+                                  }}
+                                >
+                                  🔄 Chuyển ca / Phụ trách
+                                </button>
+                              )}
+
+                              {isManagerOrHigher && !t.isLocked && t.status !== "completed" && (
+                                <>
+                                  <div style={{ height: "1px", background: "#f1f5f9", margin: "2px 0" }} />
+                                  <button
+                                    type="button"
+                                    className="care-dropdown-item care-dropdown-item-danger"
+                                    style={{ color: "#e11d48" }}
+                                    onClick={() => {
+                                      triggerDeleteTask(t);
+                                      setOpenCareActionMenuId(null);
+                                    }}
+                                  >
+                                    🗑️ Xóa công việc
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -2487,12 +2652,20 @@ export default function CarePage() {
             </table>
           </div>
         </div>
+        <Pagination
+          currentPage={carePage}
+          totalItems={filteredCareTasks.length}
+          pageSize={CARE_PAGE_SIZE}
+          onPageChange={setCarePage}
+          itemLabel="hoạt động chăm sóc"
+        />
+        </>
       )}
 
       {/* ── 8. TAB 2: QUẢN LÝ SÂU BỆNH IPM ── */}
       {activeTab === "pest" && (
         <div className="care-pest-grid">
-          {filteredPests.map((p) => {
+          {paginateItems(filteredPests, pestPage, PEST_PAGE_SIZE).map((p) => {
             const isCritical = p.severity === "high" || p.severity === "critical";
             const isResolved = p.status === "resolved";
 
@@ -2629,13 +2802,24 @@ export default function CarePage() {
                   pestStatusFilter !== "all" ||
                   pestSeverityFilter !== "all" ||
                   cascadeFilters.greenhouseId !== "all" ||
-                  cascadeFilters.cageId !== "all" ||
                   cascadeFilters.bedId !== "all" ||
                   cascadeFilters.cropCycleId !== "all"
                     ? "Không tìm thấy ghi nhận dịch hại khớp với bộ lọc đang chọn."
                     : "Toàn bộ khu vườn và các luống canh tác hiện đang trong trạng thái an toàn sinh học!"}
                 </p>
               </div>
+            </div>
+          )}
+
+          {filteredPests.length > 0 && (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <Pagination
+                currentPage={pestPage}
+                totalItems={filteredPests.length}
+                pageSize={PEST_PAGE_SIZE}
+                onPageChange={setPestPage}
+                itemLabel="báo cáo dịch hại"
+              />
             </div>
           )}
         </div>

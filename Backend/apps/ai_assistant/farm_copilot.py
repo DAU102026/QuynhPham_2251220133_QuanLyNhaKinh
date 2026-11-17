@@ -7,7 +7,7 @@ from bson import ObjectId
 from apps.ai_assistant.models import ChatSession, PestObservation
 from apps.environment.models import SensorReading, Alert
 from apps.cultivation.models import CropCycle, CareTask, Vegetable, SeedBatch
-from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
+from apps.greenhouses.models import Greenhouse, Bed
 from apps.products.models import Product
 from apps.notifications.models import Notification
 from common.realtime import broadcast
@@ -47,10 +47,9 @@ def get_greenhouse_infrastructure_overview(greenhouse_name: str = "") -> dict:
     """
     Lấy thông tin tổng quan và chi tiết về cơ sở hạ tầng nhà kính của trang trại:
     - Tổng số nhà kính (Greenhouses), danh sách tên từng nhà kính, địa chỉ, diện tích.
-    - Tổng số lồng kính / phân khu nhà màng (GreenhouseCages) trong từng nhà kính.
     - Tổng số luống đất canh tác (Beds), số luống đang trồng (planted), số luống đã thu hoạch (harvested), số luống trống (empty).
     - Cây trồng và trạng thái sinh trưởng của từng luống.
-    BẮT BUỘC GỌI công cụ này khi người dùng hỏi: 'nhà kính của mình có mấy nhà kính?', 'hiện tại có bao nhiêu nhà kính?', 'danh sách các nhà kính', 'quy mô cơ sở vật chất trang trại', 'thông tin các lồng màng', 'có bao nhiêu luống đất', 'tình trạng các luống'.
+    BẮT BUỘC GỌI công cụ này khi người dùng hỏi: 'nhà kính của mình có mấy nhà kính?', 'hiện tại có bao nhiêu nhà kính?', 'danh sách các nhà kính', 'quy mô cơ sở vật chất trang trại', 'có bao nhiêu luống đất', 'tình trạng các luống'.
     """
     user = _current_user_context.get()
     from common.permissions import get_user_assigned_greenhouse_id
@@ -59,16 +58,13 @@ def get_greenhouse_infrastructure_overview(greenhouse_name: str = "") -> dict:
     if assigned_gh:
         gh_query = Greenhouse.objects(id=assigned_gh)
         total_gh = 1
-        total_cages = GreenhouseCage.objects(greenhouse=assigned_gh).count()
-        cage_ids = list(GreenhouseCage.objects(greenhouse=assigned_gh).scalar('id'))
-        total_beds = Bed.objects(cage__in=cage_ids).count()
-        beds_planted = Bed.objects(cage__in=cage_ids, status__in=['planted', 'cultivating', 'active']).count()
-        beds_empty = Bed.objects(cage__in=cage_ids, status__in=['empty', 'idle']).count()
-        beds_harvested = Bed.objects(cage__in=cage_ids, status='harvested').count()
+        total_beds = Bed.objects(greenhouse=assigned_gh).count()
+        beds_planted = Bed.objects(greenhouse=assigned_gh, status__in=['planted', 'cultivating', 'active']).count()
+        beds_empty = Bed.objects(greenhouse=assigned_gh, status__in=['empty', 'idle']).count()
+        beds_harvested = Bed.objects(greenhouse=assigned_gh, status='harvested').count()
     elif assigned_gh is False:
         return {
             "total_greenhouses": 0,
-            "total_cages": 0,
             "total_beds": 0,
             "beds_planted": 0,
             "beds_empty": 0,
@@ -77,7 +73,6 @@ def get_greenhouse_infrastructure_overview(greenhouse_name: str = "") -> dict:
         }
     else:
         total_gh = Greenhouse.objects.count()
-        total_cages = GreenhouseCage.objects.count()
         total_beds = Bed.objects.count()
         beds_planted = Bed.objects(status__in=['planted', 'cultivating', 'active']).count()
         beds_empty = Bed.objects(status__in=['empty', 'idle']).count()
@@ -93,18 +88,11 @@ def get_greenhouse_infrastructure_overview(greenhouse_name: str = "") -> dict:
 
     # Tối ưu hóa truy vấn hàng loạt (Batch prefetch) loại bỏ triệt để lỗi N+1
     from collections import defaultdict
-    all_cages = list(GreenhouseCage.objects(greenhouse__in=gh_ids)) if gh_ids else []
-    cages_by_gh = defaultdict(list)
-    for cg in all_cages:
-        if cg.greenhouse:
-            cages_by_gh[getattr(cg.greenhouse, 'id', cg.greenhouse)].append(cg)
-
-    cage_ids = [cg.id for cg in all_cages]
-    all_beds = list(Bed.objects(cage__in=cage_ids)) if cage_ids else []
-    beds_by_cage = defaultdict(list)
+    all_beds = list(Bed.objects(greenhouse__in=gh_ids)) if gh_ids else []
+    beds_by_gh = defaultdict(list)
     for b in all_beds:
-        if b.cage:
-            beds_by_cage[getattr(b.cage, 'id', b.cage)].append(b)
+        if b.greenhouse:
+            beds_by_gh[getattr(b.greenhouse, 'id', b.greenhouse)].append(b)
 
     from apps.users.models import User
     all_staff = list(User.objects(greenhouse__in=gh_ids, role__in=['staff', 'manager', 'admin'])) if gh_ids else []
@@ -115,38 +103,29 @@ def get_greenhouse_infrastructure_overview(greenhouse_name: str = "") -> dict:
 
     greenhouses_list = []
     for gh in gh_list:
-        cages = cages_by_gh.get(gh.id, [])
-        cage_items = []
-        for cg in cages:
-            beds = beds_by_cage.get(cg.id, [])
-            bed_items = []
-            for b in beds:
-                crop_names = []
-                if b.crops:
-                    for c in b.crops:
-                        if getattr(c, 'name', None):
-                            crop_names.append(c.name)
-                
-                status_vn = "Đang gieo trồng"
-                if b.status == 'harvested':
-                    status_vn = "Đã thu hoạch"
-                elif b.status in ('empty', 'idle'):
-                    status_vn = "Đang trống"
+        beds = beds_by_gh.get(gh.id, [])
+        bed_items = []
+        for b in beds:
+            crop_names = []
+            if b.crops:
+                for c in b.crops:
+                    if getattr(c, 'name', None):
+                        crop_names.append(c.name)
 
-                bed_items.append({
-                    "name": b.name,
-                    "code": b.bedCode or b.name,
-                    "status": b.status,
-                    "status_vn": status_vn,
-                    "crops": crop_names if crop_names else ["Rau sạch"],
-                    "growth_stage": b.growthStage or "Đang phát triển",
-                    "pest_status": b.pestStatus or "An toàn"
-                })
+            status_vn = "Đang gieo trồng"
+            if b.status == 'harvested':
+                status_vn = "Đã thu hoạch"
+            elif b.status in ('empty', 'idle'):
+                status_vn = "Đang trống"
 
-            cage_items.append({
-                "cage_name": cg.name,
-                "total_beds": len(beds),
-                "beds": bed_items
+            bed_items.append({
+                "name": b.name,
+                "code": b.bedCode or b.name,
+                "status": b.status,
+                "status_vn": status_vn,
+                "crops": crop_names if crop_names else ["Rau sạch"],
+                "growth_stage": b.growthStage or "Đang phát triển",
+                "pest_status": b.pestStatus or "An toàn"
             })
 
         assigned_staff_list = []
@@ -164,16 +143,15 @@ def get_greenhouse_infrastructure_overview(greenhouse_name: str = "") -> dict:
             "name": gh.name,
             "address": gh.address or "Khu công nghệ cao GreenHouse",
             "description": gh.description or "",
-            "total_cages": len(cages),
+            "total_beds": len(beds),
             "operators": assigned_staff_list,
             "operators_summary": ", ".join([f"{s['name']} ({s['role_vn']})" for s in assigned_staff_list]) if assigned_staff_list else "Chưa phân công cố định",
-            "cages": cage_items
+            "beds": bed_items
         })
 
     return {
-        "summary": f"Trang trại hiện có tổng cộng {total_gh} nhà kính, {total_cages} lồng màng/phân khu và {total_beds} luống đất canh tác ({beds_planted} luống đang trồng, {beds_harvested} luống đã thu hoạch, {beds_empty} luống trống).",
+        "summary": f"Trang trại hiện có tổng cộng {total_gh} nhà kính và {total_beds} luống đất canh tác ({beds_planted} luống đang trồng, {beds_harvested} luống đã thu hoạch, {beds_empty} luống trống).",
         "total_greenhouses": total_gh,
-        "total_cages": total_cages,
         "total_beds": total_beds,
         "beds_status_summary": {
             "planted": beds_planted,
@@ -374,7 +352,7 @@ def get_unresolved_pests() -> dict:
 
 def get_active_crop_cycles() -> dict:
     """
-    Lấy danh sách các vụ mùa đang gieo trồng và hoạt động trong các nhà kính, kèm tên giống cây, nhà kính, lồng màng, vị trí luống và ngày dự kiến thu hoạch.
+    Lấy danh sách các vụ mùa đang gieo trồng và hoạt động trong các nhà kính, kèm tên giống cây, nhà kính, vị trí luống và ngày dự kiến thu hoạch.
     Gọi công cụ này khi người dùng hỏi về tiến độ các vụ trồng hiện tại, mùa vụ đang có, thời gian thu hoạch của các vụ mùa.
     """
     if not is_staff_user():
@@ -398,20 +376,15 @@ def get_active_crop_cycles() -> dict:
     items = []
     for c in cycles:
         gh_name = "Nhà kính"
-        cage_name = ""
         if c.greenhouse and getattr(c.greenhouse, 'name', None):
             gh_name = c.greenhouse.name
-        elif c.bed and getattr(c.bed, 'cage', None) and getattr(c.bed.cage, 'greenhouse', None):
-            gh_name = c.bed.cage.greenhouse.name
-
-        if c.bed and getattr(c.bed, 'cage', None) and getattr(c.bed.cage, 'name', None):
-            cage_name = c.bed.cage.name
+        elif c.bed and getattr(c.bed, 'greenhouse', None) and getattr(c.bed.greenhouse, 'name', None):
+            gh_name = c.bed.greenhouse.name
 
         items.append({
             "cycle_name": c.name,
             "crop": c.crop.name if c.crop else "Rau sạch",
             "greenhouse": gh_name,
-            "cage": cage_name,
             "bed": c.bed.name if c.bed else "Luống",
             "stage": c.stage,
             "planned_end_date": c.plannedEndDate.strftime("%d/%m/%Y") if c.plannedEndDate else "Đang cập nhật"
@@ -1012,7 +985,7 @@ STAFF_SYSTEM_INSTRUCTION = """Bạn là "Farm Copilot" - Trợ lý Kỹ sư Nôn
 Bạn đang giao tiếp với KỸ SƯ / QUẢN LÝ NÔNG TRẠI (Có toàn quyền quản trị và điều hành).
 
 Bạn có đầy đủ quyền gọi các CÔNG CỤ (TOOLS) để tra cứu và điều hành dữ liệu thực tế nội bộ:
-1. get_greenhouse_infrastructure_overview: Lấy dữ liệu cơ sở vật chất thời gian thực: Tổng số nhà kính (Greenhouses), tổng số lồng kính/nhà màng (Cages), tổng số luống đất (Beds), danh sách chi tiết từng nhà kính và trạng thái các luống đất.
+1. get_greenhouse_infrastructure_overview: Lấy dữ liệu cơ sở vật chất thời gian thực: Tổng số nhà kính (Greenhouses), tổng số luống đất (Beds), danh sách chi tiết từng nhà kính và trạng thái các luống đất.
    -> BẮT BUỘC GỌI CÔNG CỤ NÀY khi kỹ sư hỏi: 'nhà kính có mấy cái?', 'hiện tại có bao nhiêu nhà kính?', 'quy mô trang trại', 'danh sách lồng/luống đất', 'tình trạng các khu vực canh tác'. TUYỆT ĐỐI KHÔNG ĐƯỢC TỰ ĐOÁN HOẶC TRẢ LỜI SAI!
 2. get_greenhouse_personnel_overview: Tra cứu thông tin nhân sự và phân công trách nhiệm phụ trách nhà kính trong toàn trang trại (ai phụ trách nhà kính nào, danh sách kỹ thuật viên/quản lý, số điện thoại liên hệ, công việc đang phụ trách).
    -> BẮT BUỘC GỌI CÔNG CỤ NÀY khi kỹ sư hỏi: 'ai phụ trách nhà kính 1?', 'nhà kính này do ai trông coi?', 'nhân viên [Tên] làm ở nhà kính nào?', 'ai quản lý nhà kính X?', 'danh sách phân công nhân viên', 'nhân sự nhà kính'.
@@ -1024,7 +997,7 @@ Bạn có đầy đủ quyền gọi các CÔNG CỤ (TOOLS) để tra cứu và
       * TUYỆT ĐỐI KHÔNG GỌI `get_warehouse_products` khi người dùng hỏi về hạt giống hoặc lô giống!
 4. get_latest_environment_data: Lấy nhiệt độ, độ ẩm không khí, độ ẩm đất, ánh sáng tức thời của trạm quan trắc IoT TRONG NHÀ KÍNH.
 5. get_unresolved_pests: Lấy danh sách các ca sâu bệnh đang theo dõi trong các luống.
-6. get_active_crop_cycles: Lấy danh sách các vụ mùa đang gieo trồng, tên nhà kính, lồng màng, vị trí luống và thời gian thu hoạch.
+6. get_active_crop_cycles: Lấy danh sách các vụ mùa đang gieo trồng, tên nhà kính, vị trí luống và thời gian thu hoạch.
 7. get_care_tasks_history: Lấy nhật ký các ca tưới nước, bón phân dinh dưỡng gần đây.
 8. get_system_alerts: Lấy các cảnh báo vi khí hậu hoặc thiết bị bất thường của hệ thống IoT.
 9. trace_harvest_lot: Truy xuất nguồn gốc chi tiết một lô nông sản theo mã QR hoặc mã lô.
@@ -1039,7 +1012,7 @@ QUY TẮC SUY LUẬN & PHẠM VI TRẢ LỜI CỦA BẠN:
 1. ĐỐI VỚI ĐIỀU HÀNH NHÀ KÍNH & TRANG TRẠI:
 - Khi kỹ sư xác nhận hoặc chỉ định tên luống đất bị nhiễm sâu bệnh (ví dụ: 'luống A1 bị sương mai', 'xác nhận luống 2', 'ghi nhận cho luống B1'): BẮT BUỘC gọi `record_pest_outbreak_to_bed` để lưu vào CSDL.
 - NẾU kỹ sư chỉ nói 'xác nhận', 'xát nhận' hoặc 'đồng ý' mà CHƯA nêu rõ tên luống: Hãy tiếp tục hội thoại theo ngữ cảnh ca bệnh vừa trao đổi, hỏi lại kỹ sư muốn ghi nhận ca bệnh này cho luống đất cụ thể nào (có thể gọi `get_greenhouse_infrastructure_overview` để gợi ý danh sách luống hiện có). TUYỆT ĐỐI KHÔNG ĐƯỢC CHÀO HỎI LẠI TỪ ĐẦU!
-- Khi kỹ sư hỏi về số lượng nhà kính, lồng màng, luống đất hoặc cơ sở hạ tầng: BẮT BUỘC gọi `get_greenhouse_infrastructure_overview`.
+- Khi kỹ sư hỏi về số lượng nhà kính, luống đất hoặc cơ sở hạ tầng: BẮT BUỘC gọi `get_greenhouse_infrastructure_overview`.
 - Khi kỹ sư hỏi về nhân sự, người phụ trách nhà kính hoặc phân công trách nhiệm: BẮT BUỘC gọi `get_greenhouse_personnel_overview`.
 - Khi kỹ sư hỏi về kho lô giống, hạt giống F1: BẮT BUỘC gọi `get_seed_batches_inventory`.
 - Khi kỹ sư hỏi hiện trạng vi khí hậu, sâu bệnh luống nào chưa xử lý, vụ mùa đang trồng, tra mã lô QR, cảnh báo hệ thống...: HÃY GỌI CÔNG CỤ TƯƠNG ỨNG để lấy dữ liệu thực tế từ CSDL.

@@ -228,9 +228,16 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
     return () => clearTimeout(timer);
   }, [imageUrlInput, selectedFile]);
 
+  const revokePreviewBlob = (url) => {
+    if (url && typeof url === "string" && url.startsWith("blob:")) {
+      URL.revokeObjectURL(url);
+    }
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      revokePreviewBlob(previewUrl);
       setSelectedFile(file);
       setImageUrlInput("");
       setResolvedPayloadUrl("");
@@ -278,6 +285,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
   };
 
   const handleClearImage = () => {
+    revokePreviewBlob(previewUrl);
     setSelectedFile(null);
     setImageUrlInput("");
     setPreviewUrl("");
@@ -349,6 +357,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
   };
 
   const handleReset = () => {
+    revokePreviewBlob(previewUrl);
     setDiagnosisData(null);
     setSelectedFile(null);
     setImageUrlInput("");

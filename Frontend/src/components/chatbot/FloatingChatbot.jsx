@@ -275,7 +275,7 @@ export default function FloatingChatbot() {
             );
           }
           fallbackPrompts.push(
-            { label: "🏛️ Quy mô cơ sở nhà kính", prompt: "Hiện tại trang trại của mình có mấy nhà kính, lồng màng và luống đất?" },
+            { label: "🏛️ Quy mô cơ sở nhà kính", prompt: "Hiện tại trang trại của mình có mấy nhà kính và luống đất?" },
             { label: "🛡️ Sâu bệnh chưa xử lý", prompt: "Cho tôi biết hiện giờ có sâu bệnh nào đang chưa xử lý?" },
             { label: "🌡️ Nhiệt độ nhà kính", prompt: "Nhiệt độ và độ ẩm nhà kính hiện tại thế nào?" },
             { label: "🥬 Tiến độ các vụ mùa", prompt: "Các vụ trồng hiện tại tiến độ ra sao, bao giờ thu hoạch?" },

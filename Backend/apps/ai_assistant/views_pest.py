@@ -11,7 +11,7 @@ from common.serializers import mongo_to_dict
 from common.upload import upload_image_to_cloudinary
 from common.realtime import broadcast
 from apps.ai_assistant.models import PestObservation
-from apps.greenhouses.models import Greenhouse, GreenhouseCage, Bed
+from apps.greenhouses.models import Greenhouse, Bed
 from apps.cultivation.models import CropCycle
 
 @api_view(['GET', 'POST'])

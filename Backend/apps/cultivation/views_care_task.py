@@ -363,7 +363,7 @@ def care_task_list(request):
             raise ApiError(400, f"Tài khoản nhân viên '{assigned_user.name}' đã bị vô hiệu hóa, không thể phân công việc.")
 
         # Kiểm tra nhân viên có thuộc nhà kính chứa các luống đã chọn không
-        first_gh_id = target_beds[0].cage.greenhouse.id if (target_beds[0].cage and target_beds[0].cage.greenhouse) else None
+        first_gh_id = target_beds[0].greenhouse.id if getattr(target_beds[0], 'greenhouse', None) else None
         if first_gh_id and not check_user_can_work_in_greenhouse(assigned_user, first_gh_id):
             raise ApiError(400, "Nhân viên được chọn không thuộc phạm vi phụ trách của nhà kính này.")
 
@@ -422,8 +422,8 @@ def care_task_list(request):
     for scheduled_date_str in date_schedule_list:
         for bed in target_beds:
             gh = None
-            if bed.cage and bed.cage.greenhouse:
-                gh = bed.cage.greenhouse
+            if getattr(bed, 'greenhouse', None):
+                gh = bed.greenhouse
             elif data.get('greenhouse'):
                 try:
                     gh = Greenhouse.objects(id=ObjectId(data.get('greenhouse'))).first()
@@ -501,7 +501,7 @@ def care_task_list(request):
     if assigned_user and created_tasks:
         creator_name = getattr(request.user, 'name', 'Quản lý')
         bed_names_str = ", ".join([b.name for b in target_beds])
-        gh_name = target_beds[0].cage.greenhouse.name if (target_beds[0].cage and target_beds[0].cage.greenhouse) else "Nhà kính"
+        gh_name = target_beds[0].greenhouse.name if getattr(target_beds[0], 'greenhouse', None) else "Nhà kính"
         crop_info = f"Vụ {cycle.name}" if cycle else "Cây trồng luống"
         activities_desc = ", ".join([a['title'] for a in clean_activities])
 
@@ -513,7 +513,7 @@ def care_task_list(request):
             user_id=assigned_user.id,
             reference_id=str(created_tasks[0]['_id']),
             reference_type="CareTask",
-            greenhouse_id=target_beds[0].cage.greenhouse.id if (target_beds[0].cage and target_beds[0].cage.greenhouse) else None,
+            greenhouse_id=target_beds[0].greenhouse.id if getattr(target_beds[0], 'greenhouse', None) else None,
             bed_id=target_beds[0].id
         )
 
@@ -638,7 +638,7 @@ def care_task_detail(request, id):
                 raise ApiError(400, f"Nhân viên '{target_user.name}' đã ngừng làm việc.")
 
             # Kiểm tra nhân viên có thuộc nhà kính của công việc không
-            gh_id = task.greenhouse.id if task.greenhouse else (task.bed.cage.greenhouse.id if task.bed and task.bed.cage else None)
+            gh_id = task.greenhouse.id if task.greenhouse else (task.bed.greenhouse.id if task.bed and getattr(task.bed, 'greenhouse', None) else None)
             if gh_id and not check_user_can_work_in_greenhouse(target_user, gh_id):
                 raise ApiError(400, "Nhân viên được chọn không thuộc phạm vi phụ trách của nhà kính này.")
 
@@ -766,7 +766,7 @@ def delegate_care_task(request, id):
     if getattr(target_user, 'isActive', True) is False or getattr(target_user, 'status', 'active') == 'inactive':
         raise ApiError(400, f"Nhân viên '{target_user.name}' đã ngừng làm việc.")
 
-    gh_id = task.greenhouse.id if task.greenhouse else (task.bed.cage.greenhouse.id if task.bed and task.bed.cage else None)
+    gh_id = task.greenhouse.id if task.greenhouse else (task.bed.greenhouse.id if task.bed and getattr(task.bed, 'greenhouse', None) else None)
     if gh_id and not check_user_can_work_in_greenhouse(target_user, gh_id):
         raise ApiError(400, "Nhân viên được chọn không thuộc phạm vi phụ trách của nhà kính này.")
 
