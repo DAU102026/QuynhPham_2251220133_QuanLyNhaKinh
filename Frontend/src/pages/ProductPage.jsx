@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { RotateCcw } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import api from "../api/client";
 import useRealtime from "../hooks/useRealtime";
 import usePermission from "../hooks/usePermission";
@@ -100,7 +101,6 @@ export default function ProductPage() {
 
   const cascadeState = useCascadingFilter({
     greenhouses,
-    cages: [],
     beds,
     cropCycles,
     crops,
@@ -430,7 +430,7 @@ export default function ProductPage() {
   const selectedBeds = useMemo(() => {
     if (!form.greenhouse) return beds;
     return beds.filter((item) => {
-      const ghId = item.cage?.greenhouse?._id || item.cage?.greenhouse || item.greenhouse;
+      const ghId = item.greenhouse?._id || item.greenhouse;
       return String(ghId) === String(form.greenhouse);
     });
   }, [beds, form.greenhouse]);
@@ -438,8 +438,8 @@ export default function ProductPage() {
   // Form Submit (TC-PROD-007, TC-PROD-008, TC-PROD-004)
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!isStaffOrHigher) {
-      showToast("Bạn cần quyền Kỹ thuật viên trở lên để tạo hoặc sửa sản phẩm.", "error");
+    if (!isManagerOrHigher) {
+      showToast("Chỉ Quản lý hoặc Quản trị viên mới có quyền tạo hoặc sửa sản phẩm.", "error");
       return;
     }
 
@@ -714,8 +714,8 @@ export default function ProductPage() {
   };
 
   const triggerDelete = (item) => {
-    if (!isStaffOrHigher) {
-      showToast("Bạn cần quyền Kỹ thuật viên trở lên để xóa sản phẩm.", "error");
+    if (!isManagerOrHigher) {
+      showToast("Chỉ Quản lý hoặc Quản trị viên mới có quyền xóa sản phẩm.", "error");
       return;
     }
     setDeleteConfirmModal({
@@ -774,20 +774,18 @@ export default function ProductPage() {
           >
             📷 Quét QR Kho
           </button>
-          <button
-            className="prod-btn-primary"
-            onClick={() => {
-              if (!isStaffOrHigher) {
-                showToast("Bạn cần quyền Kỹ thuật viên trở lên.", "info");
-                return;
-              }
-              setShowForm(!showForm);
-              setEditingId(null);
-              setForm(initialForm);
-            }}
-          >
-            {showForm ? "✕ Đóng form" : "+ Nhập lô đóng gói mới"}
-          </button>
+          {isManagerOrHigher && (
+            <button
+              className="prod-btn-primary"
+              onClick={() => {
+                setShowForm(!showForm);
+                setEditingId(null);
+                setForm(initialForm);
+              }}
+            >
+              {showForm ? "✕ Đóng form" : "+ Nhập lô đóng gói mới"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -997,10 +995,21 @@ export default function ProductPage() {
         }
       />
 
-      {/* ── 6. FORM NHẬP / CẬP NHẬT SẢN PHẨM (TC-PROD-007, TC-PROD-008) ── */}
+      {/* ── 6. FORM NHẬP / CẬP NHẬT SẢN PHẨM (MODAL) (TC-PROD-007, TC-PROD-008) ── */}
       {showForm && (
-        <form className="agri-form-card" onSubmit={handleSubmit}>
-          <div className="agri-form-header">
+        <div
+          className="prod-form-modal-overlay"
+          onClick={() => {
+            setShowForm(false);
+            setEditingId(null);
+          }}
+        >
+          <form
+            className="prod-batch-modal-card"
+            onSubmit={handleSubmit}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="agri-form-header">
             <div className="agri-header-info">
               <div className="agri-header-icon">📦</div>
               <div className="agri-header-text">
@@ -1310,6 +1319,7 @@ export default function ProductPage() {
             </LoadingButton>
           </div>
         </form>
+        </div>
       )}
 
       {/* ── 7. VIEW 1: PRODUCT CARDS GRID (DANH MỤC LÔ NÔNG SẢN) ── */}
@@ -1344,18 +1354,29 @@ export default function ProductPage() {
                       e.stopPropagation();
                       setSelectedProductForQR(item);
                     }}
-                    title="Nhấn để in tem nhãn QR"
+                    title="Nhấn để phóng to & in tem nhãn QR"
                   >
-                    <img
-                      src={
-                        item.qrCode ||
-                        `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(
-                          item.batchCode || item._id
-                        )}`
-                      }
-                      alt="QR"
-                      className="prod-floating-qr-img"
-                    />
+                    {item.qrCode && typeof item.qrCode === "string" && item.qrCode.startsWith("data:image/") ? (
+                      <img
+                        src={item.qrCode}
+                        alt="QR"
+                        className="prod-floating-qr-img"
+                        onError={(e) => {
+                          e.target.style.display = "none";
+                        }}
+                      />
+                    ) : (
+                      <QRCodeSVG
+                        value={
+                          typeof item.qrCode === "string" && item.qrCode.startsWith("http")
+                            ? item.qrCode
+                            : `${window.location.origin}/traceability?code=${encodeURIComponent(item.batchCode || item._id)}`
+                        }
+                        size={44}
+                        level="M"
+                        style={{ display: "block", borderRadius: "4px" }}
+                      />
+                    )}
                   </div>
 
                   <div className="prod-detail-hint-badge">
@@ -1443,41 +1464,43 @@ export default function ProductPage() {
                     </button>
                   </div>
 
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    <button
-                      type="button"
-                      className="btn-crop-action"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenExportModal(item);
-                      }}
-                      title="Xuất bán hàng"
-                    >
-                      📤 Xuất
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-crop-action"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleEdit(item);
-                      }}
-                      title="Sửa thông tin"
-                    >
-                      ✏️
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-crop-action btn-crop-delete"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        triggerDelete(item);
-                      }}
-                      title="Xóa lô sản phẩm"
-                    >
-                      🗑️
-                    </button>
-                  </div>
+                  {isManagerOrHigher && (
+                    <div style={{ display: "flex", gap: "6px" }}>
+                      <button
+                        type="button"
+                        className="btn-crop-action"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenExportModal(item);
+                        }}
+                        title="Xuất bán hàng"
+                      >
+                        📤 Xuất
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-crop-action"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleEdit(item);
+                        }}
+                        title="Sửa thông tin"
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-crop-action btn-crop-delete"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          triggerDelete(item);
+                        }}
+                        title="Xóa lô sản phẩm"
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -1601,32 +1624,40 @@ export default function ProductPage() {
                       <td>{expBadge}</td>
                       <td>
                         <div style={{ display: "flex", gap: "6px", justifyContent: "center" }}>
-                          <button
-                            type="button"
-                            className="btn-crop-action"
-                            style={{ background: "#dcfce7", color: "#15803d", borderColor: "#86efac" }}
-                            onClick={() => handleOpenExportModal(item)}
-                            title="Xuất kho bán hàng"
-                          >
-                            📤 Xuất bán
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-crop-action"
-                            style={{ background: "#fee2e2", color: "#b91c1c", borderColor: "#fca5a5" }}
-                            onClick={() => handleOpenLossModal(item)}
-                            title="Tiêu hủy / Hạ cấp hàng hỏng"
-                          >
-                            ⚠️ Hạ cấp / Hủy
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-crop-action"
-                            onClick={() => handleOpenStatusModal(item)}
-                            title="Chuyển trạng thái chuỗi cung ứng"
-                          >
-                            🔄 Chuyển bước
-                          </button>
+                          {isManagerOrHigher ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn-crop-action"
+                                style={{ background: "#dcfce7", color: "#15803d", borderColor: "#86efac" }}
+                                onClick={() => handleOpenExportModal(item)}
+                                title="Xuất kho bán hàng"
+                              >
+                                📤 Xuất bán
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-crop-action"
+                                style={{ background: "#fee2e2", color: "#b91c1c", borderColor: "#fca5a5" }}
+                                onClick={() => handleOpenLossModal(item)}
+                                title="Tiêu hủy / Hạ cấp hàng hỏng"
+                              >
+                                ⚠️ Hạ cấp / Hủy
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-crop-action"
+                                onClick={() => handleOpenStatusModal(item)}
+                                title="Chuyển trạng thái chuỗi cung ứng"
+                              >
+                                🔄 Chuyển bước
+                              </button>
+                            </>
+                          ) : (
+                            <span style={{ fontSize: "12px", color: "#64748b", padding: "4px 8px" }}>
+                              {item.status || "Chỉ xem"}
+                            </span>
+                          )}
                         </div>
                       </td>
                     </tr>

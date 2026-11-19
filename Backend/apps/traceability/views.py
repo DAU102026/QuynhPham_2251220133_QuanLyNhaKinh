@@ -133,7 +133,6 @@ def trace_harvest_lot(request, code):
             "seedBatch": mongo_to_dict(seed_batch),
             "farmLocation": {
                 "greenhouse": mongo_to_dict(gh),
-                "cage": mongo_to_dict(crop_cycle.cage if crop_cycle else None),
                 "bed": mongo_to_dict(bed),
             },
             "cropInfo": mongo_to_dict(product.crops if product else (crop_cycle.crop if crop_cycle else None)),

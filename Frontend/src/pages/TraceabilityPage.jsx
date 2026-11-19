@@ -86,7 +86,6 @@ export default function TraceabilityPage({ isWorkspace = false }) {
 
   const cascadeState = useCascadingFilter({
     greenhouses,
-    cages: [],
     beds: [],
     cropCycles,
     crops,
@@ -249,14 +248,16 @@ export default function TraceabilityPage({ isWorkspace = false }) {
         </div>
         <div className="trace-banner-actions">
           <button
-            className="crop-btn-ghost"
+            type="button"
+            className="trace-banner-btn-glass"
             onClick={() => setIsScannerOpen(true)}
             title="Quét mã QR bằng camera"
           >
             📷 Quét tem QR
           </button>
           <button
-            className="crop-btn-primary"
+            type="button"
+            className="trace-banner-btn-primary"
             onClick={() => handleSearch(code)}
             disabled={loading}
           >
@@ -286,14 +287,13 @@ export default function TraceabilityPage({ isWorkspace = false }) {
 
           <button
             type="button"
-            className="crop-btn-ghost"
-            style={{ color: "#065f46", background: "#f1f5f9", borderColor: "#cbd5e1" }}
+            className="trace-search-btn-secondary"
             onClick={() => setIsScannerOpen(true)}
           >
             📷 Quét QR
           </button>
 
-          <button className="crop-btn-primary" type="submit" disabled={loading}>
+          <button className="trace-search-btn-primary" type="submit" disabled={loading}>
             {loading ? "Đang truy xuất..." : "Truy xuất ngay"}
           </button>
         </form>

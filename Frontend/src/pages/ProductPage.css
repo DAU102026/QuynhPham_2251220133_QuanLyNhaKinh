@@ -469,6 +469,82 @@
   animation: prodFadeIn 0.2s ease-out;
 }
 
+.prod-form-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: prodFadeIn 0.2s ease-out;
+}
+
+.prod-batch-modal-card {
+  background: #ffffff;
+  border-radius: 20px;
+  width: 100%;
+  max-width: min(920px, calc(100vw - 32px));
+  max-height: 90vh;
+  box-sizing: border-box;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: prodFadeIn 0.2s ease-out;
+}
+
+.prod-batch-modal-card .agri-form-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.prod-batch-modal-card .agri-form-header,
+.prod-batch-modal-card .agri-form-footer {
+  flex-shrink: 0;
+}
+
+.prod-batch-modal-card .agri-section-card,
+.prod-batch-modal-card .prod-form-grid-3,
+.prod-batch-modal-card .agri-grid-2,
+.prod-batch-modal-card .agri-grid-3,
+.prod-batch-modal-card .agri-field {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.prod-batch-modal-card .prod-form-grid-3 > *,
+.prod-batch-modal-card .agri-grid-2 > *,
+.prod-batch-modal-card .agri-grid-3 > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.prod-batch-modal-card .agri-select,
+.prod-batch-modal-card .agri-input,
+.prod-batch-modal-card .agri-textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.prod-batch-modal-card .agri-select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @keyframes prodFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }

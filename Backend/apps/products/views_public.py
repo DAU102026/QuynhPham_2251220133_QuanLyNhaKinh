@@ -184,7 +184,7 @@ def get_greenhouses_map_info(request):
             "longitude": getattr(g, 'longitude', 108.4583),
             "phone": getattr(g, 'phone', '0988 123 456'),
             "description": getattr(g, 'description', 'Khu nhà màng công nghệ cao, tự động hóa vi khí hậu và tưới nhỏ giọt chuẩn VietGAP.'),
-            "numberOfCages": g.numberOfCages,
+            "numberOfBeds": g.numberOfBeds,
         }
         data.append(item)
 

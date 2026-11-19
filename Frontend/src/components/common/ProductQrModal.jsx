@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import { Link } from "react-router-dom";
+import { QRCodeSVG, QRCodeCanvas } from "qrcode.react";
 import api from "../../api/client";
 
 export default function ProductQrModal({ product, isOpen = true, onClose }) {
@@ -8,10 +9,25 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
   const [verifyResult, setVerifyResult] = useState(null);
   const [verifying, setVerifying] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [printMode, setPrintMode] = useState("single"); // "single" | "batch"
   const [batchCount, setBatchCount] = useState(100);
   const labelRef = useRef(null);
   const batchContainerRef = useRef(null);
+  const qrCanvasRef = useRef(null);
+
+  const batchCode = product?.batchCode || product?._id || "N/A";
+
+  const traceUrl = useMemo(() => {
+    if (!product) return "";
+    const code = product.batchCode || product._id;
+    if (typeof product.qrCode === "string" && product.qrCode.startsWith("http")) {
+      return product.qrCode;
+    }
+    return `${window.location.origin}/traceability?code=${encodeURIComponent(code)}`;
+  }, [product]);
+
+  const isBase64Image = Boolean(qrImage && typeof qrImage === "string" && qrImage.startsWith("data:image/"));
 
   useEffect(() => {
     if (!product || !isOpen) return;
@@ -36,21 +52,9 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
         res.data?.data?.qrCode;
       if (qr) {
         setQrImage(qr);
-      } else {
-        setQrImage(
-          `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(
-            code
-          )}`
-        );
       }
     } catch (e) {
-      console.warn("Could not fetch QR:", e);
-      const code = product.batchCode || product._id;
-      setQrImage(
-        `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(
-          code
-        )}`
-      );
+      console.warn("Could not fetch QR from server, using client QR:", e);
     } finally {
       setLoading(false);
     }
@@ -78,10 +82,17 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
     }
   };
 
+  const handleCopyTraceUrl = () => {
+    if (traceUrl) {
+      navigator.clipboard.writeText(traceUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    }
+  };
+
   const handleDownloadQR = async () => {
-    if (!qrImage) return;
     try {
-      if (qrImage.startsWith("data:image")) {
+      if (isBase64Image) {
         const link = document.createElement("a");
         link.href = qrImage;
         link.download = `TEM_QR_${product?.batchCode || product?.name || "PRODUCT"}.png`;
@@ -91,19 +102,34 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
         return;
       }
 
-      const response = await fetch(qrImage);
-      const blob = await response.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = blobUrl;
-      link.download = `TEM_QR_${product?.batchCode || product?.name || "PRODUCT"}.png`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(blobUrl);
+      if (qrCanvasRef.current) {
+        const canvas = qrCanvasRef.current.querySelector("canvas") || qrCanvasRef.current;
+        if (canvas && canvas.toDataURL) {
+          const pngUrl = canvas.toDataURL("image/png");
+          const link = document.createElement("a");
+          link.href = pngUrl;
+          link.download = `TEM_QR_${product?.batchCode || product?.name || "PRODUCT"}.png`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          return;
+        }
+      }
+
+      if (qrImage && !qrImage.startsWith("http")) {
+        const response = await fetch(qrImage);
+        const blob = await response.blob();
+        const blobUrl = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = `TEM_QR_${product?.batchCode || product?.name || "PRODUCT"}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(blobUrl);
+      }
     } catch (e) {
-      console.warn("Lỗi tải ảnh QR trực tiếp:", e);
-      window.open(qrImage, "_blank");
+      console.warn("Lỗi tải ảnh QR:", e);
     }
   };
 
@@ -113,8 +139,6 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
 
   if (!isOpen || !product) return null;
 
-  const batchCode = product.batchCode || product._id;
-  const traceUrl = `${window.location.origin}/trace/${encodeURIComponent(batchCode)}`;
   const pkgDateStr = product.packagingDate
     ? new Date(product.packagingDate).toLocaleDateString("vi-VN")
     : product.harvestDate
@@ -196,8 +220,12 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
                 <div className="label-qr-box">
                   {loading ? (
                     <div className="qr-box-loading">Đang tạo mã QR...</div>
-                  ) : qrImage ? (
+                  ) : isBase64Image ? (
                     <img src={qrImage} alt="Mã QR Truy Xuất" className="label-qr-img" />
+                  ) : traceUrl ? (
+                    <div style={{ padding: "4px", background: "#ffffff", borderRadius: "8px", display: "inline-flex" }}>
+                      <QRCodeSVG value={traceUrl} size={140} level="M" />
+                    </div>
                   ) : (
                     <div className="qr-box-empty">Chưa có mã QR</div>
                   )}
@@ -401,8 +429,10 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
                     }}
                   >
                     <div style={{ flexShrink: 0, width: "50px", height: "50px", background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      {qrImage ? (
+                      {isBase64Image ? (
                         <img src={qrImage} alt="QR" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                      ) : traceUrl ? (
+                        <QRCodeSVG value={traceUrl} size={44} level="M" />
                       ) : (
                         <span style={{ fontSize: "10px" }}>QR</span>
                       )}
@@ -452,8 +482,16 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
             <button
               type="button"
               className="btn-modal-secondary"
+              onClick={handleCopyTraceUrl}
+              title="Sao chép liên kết tra cứu nguồn gốc nông sản"
+            >
+              {copiedLink ? "✓ Đã chép link" : "🔗 Sao chép link truy xuất"}
+            </button>
+            <button
+              type="button"
+              className="btn-modal-secondary"
               onClick={handleDownloadQR}
-              disabled={!qrImage}
+              title="Tải ảnh mã QR tem nhãn dạng PNG"
             >
               ⬇️ Tải ảnh tem (PNG)
             </button>
@@ -472,6 +510,11 @@ export default function ProductQrModal({ product, isOpen = true, onClose }) {
               Đóng
             </button>
           </div>
+        </div>
+
+        {/* Hidden high-res canvas for downloading PNG */}
+        <div style={{ position: "absolute", left: "-9999px", top: "-9999px" }} ref={qrCanvasRef}>
+          <QRCodeCanvas value={traceUrl || batchCode} size={500} level="H" includeMargin={true} />
         </div>
       </div>
     </div>

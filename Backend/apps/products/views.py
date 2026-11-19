@@ -202,9 +202,9 @@ def product_list(request):
             "limit": limit
         })
 
-    # POST: Tạo sản phẩm nông sản (yêu cầu Kỹ thuật viên trở lên)
-    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value, UserRole.STAFF.value]:
-        raise ApiError(403, "Bạn không có quyền nhập hoặc tạo sản phẩm mới. Yêu cầu quyền Kỹ thuật viên (Staff) trở lên.")
+    # POST: Tạo sản phẩm nông sản / lô thu hoạch (chỉ dành cho Quản lý hoặc Quản trị viên)
+    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value]:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền tạo lô sản phẩm thu hoạch.")
 
     data = request.data
     name = data.get('name', '').strip()
@@ -897,6 +897,9 @@ def register_blockchain_batch(request, pid):
 @permission_classes([IsAuthenticatedMongoUser])
 def reconcile_blockchain_batch(request, pid):
     """Đối soát receipt giao dịch PENDING trên Sepolia và cập nhật trạng thái MongoDB."""
+    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value]:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền đối soát giao dịch Blockchain.")
+
     product = Product.objects(id=ObjectId(pid)).first() if ObjectId.is_valid(pid) else Product.objects(batchCode=pid).first()
     if not product:
         raise ApiError(404, "Không tìm thấy lô sản phẩm.")
@@ -931,8 +934,8 @@ def create_harvest_batch_srs(request):
 @permission_classes([IsAuthenticatedMongoUser])
 def export_sale(request, pid):
     """TC-PROD-010, TC-PROD-011: Xuất kho bán hàng và tự động trừ tồn kho khả dụng"""
-    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value, UserRole.STAFF.value]:
-        raise ApiError(403, "Bạn không có quyền thực hiện xuất kho bán hàng.")
+    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value]:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền thực hiện xuất kho bán hàng.")
 
     try:
         if ObjectId.is_valid(pid):
@@ -1022,8 +1025,8 @@ def export_sale(request, pid):
 @permission_classes([IsAuthenticatedMongoUser])
 def loss_dispose(request, pid):
     """TC-PROD-013: Xử lý hàng hỏng — Hạ cấp hoặc Tiêu hủy nông sản kèm lý do bắt buộc"""
-    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value, UserRole.STAFF.value]:
-        raise ApiError(403, "Bạn không có quyền thực hiện xử lý hàng hỏng.")
+    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value]:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền thực hiện xử lý hàng hỏng.")
 
     try:
         if ObjectId.is_valid(pid):
@@ -1117,8 +1120,8 @@ def loss_dispose(request, pid):
 @permission_classes([IsAuthenticatedMongoUser])
 def change_product_status(request, pid):
     """TC-PROD-002, TC-PROD-015: Cập nhật trạng thái luân chuyển tuần tự và ghi vết lịch sử"""
-    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value, UserRole.STAFF.value]:
-        raise ApiError(403, "Bạn không có quyền cập nhật trạng thái sản phẩm.")
+    if getattr(request.user, 'role', '') not in [UserRole.ADMIN.value, UserRole.MANAGER.value]:
+        raise ApiError(403, "Chỉ Quản trị viên hoặc Quản lý mới có quyền cập nhật trạng thái chuỗi cung ứng lô hàng.")
 
     try:
         if ObjectId.is_valid(pid):
