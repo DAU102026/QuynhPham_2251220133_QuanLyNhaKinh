@@ -1066,8 +1066,17 @@
 /* Mobile Phones (screen width <= 640px) */
 @media (max-width: 640px) {
   .farm-bot-launcher-wrap {
-    bottom: 16px;
-    right: 16px;
+    bottom: 14px;
+    right: 14px;
+  }
+
+  .farm-bot-tooltip-badge {
+    display: none !important;
+  }
+
+  .farm-bot-floating-btn {
+    width: 48px;
+    height: 48px;
   }
 
   .farm-bot-window {

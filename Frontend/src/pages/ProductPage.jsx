@@ -1159,15 +1159,15 @@ export default function ProductPage() {
               )}
             </div>
 
-            {/* ── KHỐI 2: ĐÓNG GÓI, HẠN DÙNG, GIÁ VÀ TỒN KHO ── */}
+            {/* ── KHỐI 2: ĐÓNG GÓI, HẠN DÙNG VÀ TỒN KHO ── */}
             <div className="agri-section-card">
               <div className="section-card-title">
                 <div className="section-title-left">
-                  <span>⚖️</span> 2. Định lượng đóng gói, Hạn dùng & Giá bán niêm yết
+                  <span>⚖️</span> 2. Định lượng đóng gói & Hạn dùng
                 </div>
               </div>
 
-              {/* Hàng 1: Sản lượng, Đơn vị, Giá niêm yết, Ngưỡng cảnh báo tồn */}
+              {/* Hàng 1: Sản lượng, Đơn vị */}
               <div className="prod-form-grid-3">
                 <div className="agri-field">
                   <label className="agri-label">Sản lượng đóng gói <span className="agri-required">*</span></label>
@@ -1194,21 +1194,6 @@ export default function ProductPage() {
                     <option value="bundle">Bó</option>
                     <option value="piece">Quả / Trái</option>
                   </select>
-                </div>
-
-                <div className="agri-field">
-                  <label className="agri-label">Giá bán niêm yết (VNĐ) <span className="agri-required">*</span></label>
-                  <input
-                    className="agri-input"
-                    name="price"
-                    type="number"
-                    min="0"
-                    step="1000"
-                    value={form.price}
-                    onChange={updateForm}
-                    placeholder="VD: 25000"
-                    required
-                  />
                 </div>
               </div>
 
@@ -1403,13 +1388,6 @@ export default function ProductPage() {
                       <span>📦 Tồn khả dụng:</span>
                       <strong style={{ color: avail <= 0 ? "#ef4444" : "#0284c7" }}>
                         {avail} {item.unit || "thùng"}
-                      </strong>
-                    </div>
-
-                    <div className="prod-meta-row">
-                      <span>💰 Giá niêm yết:</span>
-                      <strong style={{ color: "#059669" }}>
-                        {item.price !== undefined ? `${Number(item.price).toLocaleString("vi-VN")} đ` : "25.000 đ"}
                       </strong>
                     </div>
 

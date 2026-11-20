@@ -379,11 +379,11 @@ export default function CustomerProfilePage() {
                 </div>
               ) : orders.length === 0 ? (
                 <div className="orders-empty-box">
-                  <span className="empty-icon">🛒</span>
-                  <h3>Bạn chưa có đơn đặt hàng nào</h3>
-                  <p>Hãy dạo quanh cửa hàng và chọn những loại rau củ sạch thu hoạch trong ngày nhé!</p>
-                  <Link to="/shop" className="btn-shop-now">
-                    Khám phá Cửa hàng Nông sản
+                  <span className="empty-icon">🔍</span>
+                  <h3>Chưa có dữ liệu đơn hàng</h3>
+                  <p>Bạn có thể tra cứu nguồn gốc và thông tin lô nông sản sạch tại mục Truy xuất QR.</p>
+                  <Link to="/traceability" className="btn-shop-now">
+                    Tra cứu Truy xuất nguồn gốc
                   </Link>
                 </div>
               ) : (

@@ -10,12 +10,9 @@ import {
   QrCode,
   BarChart3,
   Users,
-  Store,
-  ArrowUpRight,
   ShieldCheck,
 } from "lucide-react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import { CartProvider } from "./context/CartContext";
 import ProtectedRoute from "./components/common/ProtectedRoute";
 
 // Core UI & Shell Components (Load immediately)
@@ -39,10 +36,9 @@ const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ForbiddenPage = lazy(() => import("./pages/ForbiddenPage"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 
-// Customer E-Commerce Lazy Pages
+// Customer Portal Lazy Pages
 const CustomerHomePage = lazy(() => import("./pages/customer/CustomerHomePage"));
 const AboutPage = lazy(() => import("./pages/customer/AboutPage"));
-const ShopPage = lazy(() => import("./pages/customer/ShopPage"));
 const ProductDetailPage = lazy(() => import("./pages/customer/ProductDetailPage"));
 const ContactPage = lazy(() => import("./pages/customer/ContactPage"));
 const CustomerProfilePage = lazy(() => import("./pages/customer/CustomerProfilePage"));
@@ -199,25 +195,6 @@ function AppShell() {
           </div>
         )}
 
-        {/* ── NÚT CHUYỂN ĐỔI GIAO DIỆN DUY NHẤT TRÊN SIDEBAR ── */}
-        <div className="sidebar-switch-section">
-          <span className="nav-label">Chuyển đổi giao diện</span>
-          <Link
-            to="/"
-            className="sidebar-store-switch-btn"
-            title="Chuyển sang Cửa Hàng Khách Hàng (E-Commerce)"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <div className="store-switch-icon-wrap">
-              <Store size={18} strokeWidth={2} />
-            </div>
-            <div className="store-switch-text">
-              <span className="store-switch-title">Cửa Hàng</span>
-            </div>
-            <ArrowUpRight size={15} strokeWidth={2} className="store-switch-arrow" />
-          </Link>
-        </div>
-
         <p className="nav-label">Quy trình vận hành</p>
         <nav className="nav-links" onClick={() => setMobileMenuOpen(false)}>
           {/* Tổng quan vận hành */}
@@ -362,15 +339,12 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <CartProvider>
           <Suspense fallback={<PageFallback />}>
             <Routes>
-              {/* ── 1. CỔNG THƯƠNG MẠI ĐIỆN TỬ & KHÁCH HÀNG (CUSTOMER PORTAL) ── */}
+              {/* ── 1. CỔNG THÔNG TIN & TRUY XUẤT NGUỒN GỐC (CUSTOMER PORTAL) ── */}
               <Route element={<CustomerLayout />}>
                 <Route path="/" element={<CustomerHomePage />} />
                 <Route path="/about" element={<AboutPage />} />
-                <Route path="/shop" element={<ShopPage />} />
-                <Route path="/shop/:id" element={<ProductDetailPage />} />
                 <Route path="/product/:id" element={<ProductDetailPage />} />
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/traceability" element={<TraceabilityPage />} />
@@ -428,7 +402,6 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
-        </CartProvider>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -40,7 +40,6 @@ export default function ReportsPage() {
     greenhouses: [],
     cropCycles: [],
     crops: [],
-    cages: [],
     beds: [],
   });
 
@@ -317,7 +316,6 @@ export default function ReportsPage() {
                   environmentMetrics={reportData.environmentMetrics || {}}
                   environmentTimeline={reportData.environmentTimeline || []}
                   greenhouses={filterOptions.greenhouses || []}
-                  cages={filterOptions.cages || []}
                   beds={filterOptions.beds || []}
                 />
 

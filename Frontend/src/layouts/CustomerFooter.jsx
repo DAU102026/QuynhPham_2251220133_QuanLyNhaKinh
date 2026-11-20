@@ -31,7 +31,6 @@ export default function CustomerFooter() {
             <ul className="cust-footer-links">
               <li><Link to="/">🏠 Trang chủ Nông trại</Link></li>
               <li><Link to="/about">🏡 Giới thiệu & Bản đồ nhà kính</Link></li>
-              <li><Link to="/shop">🥦 Cửa hàng rau củ quả tươi</Link></li>
               <li><Link to="/traceability">🔍 Tra cứu truy xuất nguồn gốc</Link></li>
               <li><Link to="/contact">📞 Đặt lịch tham quan & Liên hệ</Link></li>
             </ul>
@@ -41,11 +40,11 @@ export default function CustomerFooter() {
           <div className="cust-footer-col">
             <h4 className="cust-footer-heading">Nông Sản Tiêu Biểu</h4>
             <ul className="cust-footer-links">
-              <li><Link to="/shop?q=cải">🍃 Rau cải ngọt nhà màng</Link></li>
-              <li><Link to="/shop?q=ớt">🌶️ Ớt chuông giòn ngọt Đà Lạt</Link></li>
-              <li><Link to="/shop?q=bắp cải">🥬 Bắp cải tươi thu hoạch sáng</Link></li>
-              <li><Link to="/shop?q=cam">🍊 Cam sành mọng nước</Link></li>
-              <li><Link to="/shop?q=cà rốt">🥕 Cà rốt hữu cơ củ giòn</Link></li>
+              <li><Link to="/traceability">🍃 Rau cải ngọt nhà màng</Link></li>
+              <li><Link to="/traceability">🌶️ Ớt chuông giòn ngọt Đà Lạt</Link></li>
+              <li><Link to="/traceability">🥬 Bắp cải tươi thu hoạch sáng</Link></li>
+              <li><Link to="/traceability">🍊 Cam sành mọng nước</Link></li>
+              <li><Link to="/traceability">🥕 Cà rốt hữu cơ củ giòn</Link></li>
             </ul>
           </div>
 

@@ -5,12 +5,10 @@ export default function EnvironmentReport({
   environmentMetrics = {},
   environmentTimeline = [],
   greenhouses = [],
-  cages = [],
   beds = [],
 }) {
   const [activeMetric, setActiveMetric] = useState("temperature");
   const [selectedGh, setSelectedGh] = useState("all");
-  const [selectedCage, setSelectedCage] = useState("all");
   const [selectedBed, setSelectedBed] = useState("all");
 
   const {
@@ -20,15 +18,8 @@ export default function EnvironmentReport({
     light = { avg: 0, min: 0, max: 0, unit: "lux" },
   } = environmentMetrics || {};
 
-  // Lọc lồng kính theo nhà kính được chọn
-  const filteredCages = selectedGh === "all"
-    ? cages
-    : cages.filter((c) => (c.greenhouse?._id || c.greenhouse) === selectedGh);
-
-  // Lọc luống theo lồng kính hoặc nhà kính được chọn
-  const filteredBeds = selectedCage !== "all"
-    ? beds.filter((b) => (b.cage?._id || b.cage) === selectedCage)
-    : selectedGh !== "all"
+  // Lọc luống theo nhà kính được chọn
+  const filteredBeds = selectedGh !== "all"
     ? beds.filter((b) => (b.greenhouse?._id || b.greenhouse) === selectedGh)
     : beds;
 
@@ -50,14 +41,13 @@ export default function EnvironmentReport({
           </p>
         </div>
 
-        {/* BỘ LỌC ĐA CẤP: NHÀ KÍNH -> LỒNG KÍNH -> LUỐNG */}
+        {/* BỘ LỌC ĐA CẤP: NHÀ KÍNH -> LUỐNG */}
         <div className="env-hierarchy-filter">
           <select
             className="env-filter-select"
             value={selectedGh}
             onChange={(e) => {
               setSelectedGh(e.target.value);
-              setSelectedCage("all");
               setSelectedBed("all");
             }}
           >
@@ -65,22 +55,6 @@ export default function EnvironmentReport({
             {greenhouses.map((g) => (
               <option key={g._id || g.id} value={g._id || g.id}>
                 {g.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="env-filter-select"
-            value={selectedCage}
-            onChange={(e) => {
-              setSelectedCage(e.target.value);
-              setSelectedBed("all");
-            }}
-          >
-            <option value="all">Tất cả lồng kính</option>
-            {filteredCages.map((cg) => (
-              <option key={cg._id || cg.id} value={cg._id || cg.id}>
-                {cg.name}
               </option>
             ))}
           </select>

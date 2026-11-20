@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../../api/client";
-import { useCart } from "../../context/CartContext";
 import QrScannerModal from "../../components/common/QrScannerModal";
 import "./CustomerHomePage.css";
 
@@ -10,9 +9,7 @@ export default function CustomerHomePage() {
   const [loading, setLoading] = useState(true);
   const [traceSearch, setTraceSearch] = useState("");
   const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [addedId, setAddedId] = useState(null);
 
-  const { addToCart } = useCart();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -45,15 +42,6 @@ export default function CustomerHomePage() {
     }
   };
 
-  const handleAddToCart = (product) => {
-    addToCart(product, 1);
-    setAddedId(product._id);
-    setTimeout(() => setAddedId(null), 1500);
-  };
-
-  const formatPrice = (val) =>
-    new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(val || 0);
-
   return (
     <div className="cust-home-page">
       {/* ── 1. HERO BANNER ── */}
@@ -74,8 +62,8 @@ export default function CustomerHomePage() {
             </p>
 
             <div className="cust-hero-actions">
-              <Link to="/shop" className="cust-btn-shop-now">
-                🛒 Mua Nông Sản Ngay
+              <Link to="/traceability" className="cust-btn-shop-now">
+                🔍 Truy Xuất Nguồn Gốc
               </Link>
               <Link to="/about" className="cust-btn-tour">
                 🏡 Khám Phá Nhà Kính
@@ -177,8 +165,8 @@ export default function CustomerHomePage() {
             <span className="cust-eyebrow">MÙA VỤ BỘI THU</span>
             <h2 className="cust-section-title">Nông Sản Tiêu Biểu Trong Ngày</h2>
           </div>
-          <Link to="/shop" className="cust-view-all-link">
-            Xem tất cả nông sản ➔
+          <Link to="/traceability" className="cust-view-all-link">
+            Tra cứu nguồn gốc lô hàng ➔
           </Link>
         </div>
 
@@ -197,11 +185,6 @@ export default function CustomerHomePage() {
                   ) : (
                     <div className="cust-product-img-fallback">🥬</div>
                   )}
-                  {p.originalPrice && p.originalPrice > p.price && (
-                    <span className="cust-badge-sale">
-                      Giảm {Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100)}%
-                    </span>
-                  )}
                   <span className="cust-badge-unit">ĐVT: {p.unit}</span>
                 </div>
 
@@ -209,16 +192,9 @@ export default function CustomerHomePage() {
                   <span className="cust-card-cat">
                     {p.categoryName || (typeof p.category === "object" ? p.category?.name : p.category) || "Rau củ quả"}
                   </span>
-                  <Link to={`/shop/${p._id}`} className="cust-card-title-link">
+                  <Link to={`/product/${p._id}`} className="cust-card-title-link">
                     <h3 className="cust-card-title">{p.name}</h3>
                   </Link>
-
-                  <div className="cust-card-pricing">
-                    <strong className="cust-card-price">{formatPrice(p.price)}</strong>
-                    {p.originalPrice && p.originalPrice > p.price && (
-                      <span className="cust-card-original-price">{formatPrice(p.originalPrice)}</span>
-                    )}
-                  </div>
 
                   <div className="cust-card-origins">
                     <span title="Nhà kính canh tác">🏡 {p.greenhouse?.name || "Nhà Kính Số 1"}</span>
@@ -226,13 +202,12 @@ export default function CustomerHomePage() {
                   </div>
 
                   <div className="cust-card-actions">
-                    <button
-                      type="button"
-                      className={`cust-btn-add-cart ${addedId === p._id ? "added" : ""}`}
-                      onClick={() => handleAddToCart(p)}
+                    <Link
+                      to={`/product/${p._id}`}
+                      className="cust-btn-add-cart"
                     >
-                      {addedId === p._id ? "✓ Đã thêm" : "🛒 Thêm Giỏ"}
-                    </button>
+                      📋 Xem Chi Tiết
+                    </Link>
                     <Link
                       to={`/traceability?code=${p.batchCode || p._id}`}
                       className="cust-btn-trace-link"

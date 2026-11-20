@@ -127,11 +127,13 @@ export function SvgBarChart({ data = [], height = 240, valueUnit = "vụ", color
   }
 
   const maxVal = Math.max(...data.map(d => d.value || d.cyclesCount || d.yieldKg || 0), 1);
-  const chartHeight = 170;
+  const chartHeight = Math.max(height - 70, 150);
+
+  const minTrackWidth = data.length > 7 ? `${data.length * 56}px` : "100%";
 
   return (
     <div className="bar-chart-container" style={{ minHeight: `${height}px` }}>
-      <div className="bar-chart-bars-wrap">
+      <div className="bar-chart-bars-wrap" style={{ minWidth: minTrackWidth }}>
         {data.map((item, idx) => {
           const val = item.value ?? item.cyclesCount ?? item.yieldKg ?? 0;
           const barHeight = Math.max((val / maxVal) * chartHeight, 6);

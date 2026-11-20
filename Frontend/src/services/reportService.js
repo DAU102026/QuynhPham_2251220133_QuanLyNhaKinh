@@ -86,25 +86,22 @@ export const reportService = {
    */
   async getFilterOptions() {
     try {
-      const [ghRes, cycleRes, cropRes, cageRes, bedRes] = await Promise.allSettled([
+      const [ghRes, cycleRes, cropRes, bedRes] = await Promise.allSettled([
         api.get("/greenhouse"),
         api.get("/crop-cycle?limit=200"),
         api.get("/crop?limit=200"),
-        api.get("/greenhousecage?limit=200"),
         api.get("/bed?limit=200"),
       ]);
 
       const greenhouses = ghRes.status === "fulfilled" ? getArray(ghRes.value) : [];
       const cropCycles = cycleRes.status === "fulfilled" ? getArray(cycleRes.value) : [];
       const crops = cropRes.status === "fulfilled" ? getArray(cropRes.value) : [];
-      const cages = cageRes.status === "fulfilled" ? getArray(cageRes.value) : [];
       const beds = bedRes.status === "fulfilled" ? getArray(bedRes.value) : [];
 
       return {
         greenhouses,
         cropCycles,
         crops,
-        cages,
         beds,
       };
     } catch (err) {
@@ -113,7 +110,6 @@ export const reportService = {
         greenhouses: [],
         cropCycles: [],
         crops: [],
-        cages: [],
         beds: [],
       };
     }
@@ -136,7 +132,6 @@ export const reportService = {
       // Gọi đồng thời các API dữ liệu thực tế
       const [
         ghRes,
-        cageRes,
         bedRes,
         cycleRes,
         seedRes,
@@ -148,7 +143,6 @@ export const reportService = {
         userRes,
       ] = await Promise.allSettled([
         api.get("/greenhouse"),
-        api.get("/greenhousecage?limit=200"),
         api.get("/bed?limit=200"),
         api.get("/crop-cycle?limit=200"),
         api.get("/seed-batch?limit=200"),
@@ -161,7 +155,6 @@ export const reportService = {
       ]);
 
       const realGreenhouses = ghRes.status === "fulfilled" ? getArray(ghRes.value) : [];
-      const realCages = cageRes.status === "fulfilled" ? getArray(cageRes.value) : [];
       const realBeds = bedRes.status === "fulfilled" ? getArray(bedRes.value) : [];
       const realCycles = cycleRes.status === "fulfilled" ? getArray(cycleRes.value) : [];
       const realSeeds = seedRes.status === "fulfilled" ? getArray(seedRes.value) : [];
@@ -177,7 +170,6 @@ export const reportService = {
         const cropObj = typeof c.crop === "object" ? c.crop : null;
         const cropTitle = cropObj?.name || c.crop || "Chưa xác định";
         const ghObj = typeof c.greenhouse === "object" ? c.greenhouse : realGreenhouses.find(g => g._id === c.greenhouse);
-        const cageObj = typeof c.cage === "object" ? c.cage : realCages.find(cg => cg._id === c.cage);
         const bedObj = typeof c.bed === "object" ? c.bed : realBeds.find(b => b._id === c.bed);
 
         const statusKey = (c.status || "PLANNED").toUpperCase();
@@ -194,8 +186,6 @@ export const reportService = {
           cropVariety: c.variety || "Chuẩn giống",
           greenhouseId: ghObj?._id || (typeof c.greenhouse === "string" ? c.greenhouse : ""),
           greenhouseName: ghObj?.name || "Nhà kính",
-          cageId: cageObj?._id || (typeof c.cage === "string" ? c.cage : ""),
-          cageName: cageObj?.name || "Lồng màng",
           bedId: bedObj?._id || (typeof c.bed === "string" ? c.bed : ""),
           bedName: bedObj?.name || "Luống",
           startDate: c.plannedStartDate ? new Date(c.plannedStartDate).toISOString().slice(0, 10) : "",
@@ -945,7 +935,6 @@ export const reportService = {
         ],
         casesList: filteredPests.map(p => {
           const ghObj = typeof p.greenhouse === "object" ? p.greenhouse : realGreenhouses.find(g => g._id === p.greenhouse);
-          const cageObj = typeof p.cage === "object" ? p.cage : realCages.find(c => c._id === p.cage);
           const bedObj = typeof p.bed === "object" ? p.bed : realBeds.find(b => b._id === p.bed);
           return {
             id: p._id || p.id,
@@ -956,7 +945,6 @@ export const reportService = {
             status: p.status || "monitoring",
             statusLabel: p.status === "resolved" ? "Đã dứt điểm" : p.status === "critical" ? "Bùng phát" : "Đang giám sát",
             greenhouseName: ghObj?.name || "Nhà kính A",
-            cageName: cageObj?.name || "Lồng màng",
             bedName: bedObj?.name || "Luống trồng",
             detectedDate: p.detectedDate ? new Date(p.detectedDate).toISOString().slice(0, 10) : "",
             measure: p.treatment?.measure || "Phun tinh dầu thảo mộc định kỳ",
@@ -1054,7 +1042,6 @@ export const reportService = {
           waterUsedLiters: waterL,
           fertilizerUsedKg: fertKg,
           grade1Ratio,
-          cagesCount: Array.isArray(g.cages) ? g.cages.length : 0,
         };
       });
 

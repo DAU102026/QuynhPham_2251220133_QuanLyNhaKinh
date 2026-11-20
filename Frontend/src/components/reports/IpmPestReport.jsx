@@ -215,7 +215,7 @@ export default function IpmPestReport({ ipmReport = {} }) {
                           🏡 {item.greenhouseName}
                         </div>
                         <div style={{ fontSize: "11px", color: "#64748b" }}>
-                          {item.cageName} • {item.bedName}
+                          {item.bedName}
                         </div>
                       </td>
                       <td>

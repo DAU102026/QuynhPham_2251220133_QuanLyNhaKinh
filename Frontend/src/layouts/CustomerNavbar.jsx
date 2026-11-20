@@ -1,18 +1,15 @@
 import { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
-import { User, Package, KeyRound, LayoutDashboard, LogOut, ArrowRight } from "lucide-react";
+import { Link, NavLink } from "react-router-dom";
+import { User, KeyRound, LayoutDashboard, LogOut, ArrowRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useCart } from "../context/CartContext";
 import usePermission from "../hooks/usePermission";
 import "./CustomerLayout.css";
 
-export default function CustomerNavbar({ onOpenCart }) {
+export default function CustomerNavbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const { isStaffOrHigher, role } = usePermission();
-  const { cartCount } = useCart();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const navigate = useNavigate();
 
   const handleLogout = () => {
     setUserMenuOpen(false);
@@ -61,15 +58,17 @@ export default function CustomerNavbar({ onOpenCart }) {
           <NavLink to="/about" className={({ isActive }) => `cust-nav-link ${isActive ? "active" : ""}`}>
             Giới Thiệu
           </NavLink>
-          <NavLink to="/shop" className={({ isActive }) => `cust-nav-link ${isActive ? "active" : ""}`}>
-            Cửa Hàng
-          </NavLink>
           <NavLink to="/traceability" className={({ isActive }) => `cust-nav-link ${isActive ? "active" : ""}`}>
             Truy Xuất QR
           </NavLink>
           <NavLink to="/contact" className={({ isActive }) => `cust-nav-link ${isActive ? "active" : ""}`}>
             Liên Hệ
           </NavLink>
+          {!isAuthenticated && (
+            <NavLink to="/login?mode=register" className="cust-nav-link cust-nav-mobile-only">
+              Đăng Ký Tài Khoản
+            </NavLink>
+          )}
         </nav>
 
         {/* Right Action Buttons */}
@@ -82,23 +81,6 @@ export default function CustomerNavbar({ onOpenCart }) {
               <ArrowRight size={12} strokeWidth={2} />
             </Link>
           )}
-
-          {/* Giỏ hàng Button (tạm ẩn theo yêu cầu)
-          <button
-            type="button"
-            className="cust-cart-btn"
-            onClick={onOpenCart}
-            title="Xem giỏ hàng nông sản"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="9" cy="21" r="1" />
-              <circle cx="20" cy="21" r="1" />
-              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-            </svg>
-            <span className="cust-cart-label">Giỏ hàng</span>
-            {cartCount > 0 && <span className="cust-cart-badge">{cartCount}</span>}
-          </button>
-          */}
 
           {/* User Auth Section */}
           {isAuthenticated ? (
@@ -130,10 +112,6 @@ export default function CustomerNavbar({ onOpenCart }) {
                   <Link to="/profile" className="cust-dropdown-item" onClick={() => setUserMenuOpen(false)}>
                     <User size={15} strokeWidth={2} />
                     <span>Hồ sơ cá nhân</span>
-                  </Link>
-                  <Link to="/profile?tab=orders" className="cust-dropdown-item" onClick={() => setUserMenuOpen(false)}>
-                    <Package size={15} strokeWidth={2} />
-                    <span>Lịch sử đơn hàng</span>
                   </Link>
                   <Link to="/profile?tab=password" className="cust-dropdown-item" onClick={() => setUserMenuOpen(false)}>
                     <KeyRound size={15} strokeWidth={2} />

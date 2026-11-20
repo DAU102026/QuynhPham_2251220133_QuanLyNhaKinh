@@ -25,7 +25,7 @@ export default function CropCycleDetailModal({ cycle, onClose }) {
             </div>
             <div className="detail-item">
               <span className="item-label">Vị trí canh tác</span>
-              <strong className="item-value">{cycle.greenhouseName} • {cycle.cageName} • {cycle.bedName}</strong>
+              <strong className="item-value">{cycle.greenhouseName} • {cycle.bedName}</strong>
             </div>
             <div className="detail-item">
               <span className="item-label">Thời gian triển khai</span>

@@ -75,7 +75,7 @@ export default function ProductReport({
             <h3>Sản lượng thu hoạch theo loại cây (kg)</h3>
             <span className="sub-card-tag">Biểu đồ</span>
           </div>
-          <SvgBarChart data={harvestByCrop} valueUnit="kg" height={220} />
+          <SvgBarChart data={harvestByCrop} valueUnit="kg" height={240} />
         </div>
 
         <div className="report-sub-card">
@@ -83,34 +83,42 @@ export default function ProductReport({
             <h3>Bảng chi tiết sản lượng từng loại cây</h3>
             <span className="sub-card-tag">Bảng số liệu</span>
           </div>
-          <table className="report-data-table">
-            <thead>
-              <tr>
-                <th>Cây trồng</th>
-                <th style={{ textAlign: "right" }}>Sản lượng (kg)</th>
-                <th style={{ textAlign: "right" }}>Tỷ trọng (%)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {harvestByCrop.map((item, idx) => {
-                const pct = totalHarvestedKg > 0 ? Math.round((item.yieldKg / totalHarvestedKg) * 1000) / 10 : 0;
-                return (
-                  <tr key={idx}>
-                    <td className="font-semibold">
-                      <span className="crop-color-indicator" style={{ backgroundColor: item.color }} />
-                      {item.crop}
-                    </td>
-                    <td style={{ textAlign: "right", fontWeight: "700" }}>
-                      {Number(item.yieldKg).toLocaleString("vi-VN")} kg
-                    </td>
-                    <td style={{ textAlign: "right", color: "#64748b" }}>
-                      {pct}%
-                    </td>
+          <div className="report-table-responsive">
+            <table className="report-data-table">
+              <thead>
+                <tr>
+                  <th>Cây trồng</th>
+                  <th style={{ textAlign: "right" }}>Sản lượng (kg)</th>
+                  <th style={{ textAlign: "right" }}>Tỷ trọng (%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {harvestByCrop.length === 0 ? (
+                  <tr className="empty-table-row">
+                    <td colSpan={3}>Chưa có dữ liệu sản lượng thu hoạch</td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                ) : (
+                  harvestByCrop.map((item, idx) => {
+                    const pct = totalHarvestedKg > 0 ? Math.round((item.yieldKg / totalHarvestedKg) * 1000) / 10 : 0;
+                    return (
+                      <tr key={idx}>
+                        <td className="font-semibold">
+                          <span className="crop-color-indicator" style={{ backgroundColor: item.color }} />
+                          {item.crop}
+                        </td>
+                        <td style={{ textAlign: "right", fontWeight: "700" }}>
+                          {Number(item.yieldKg).toLocaleString("vi-VN")} kg
+                        </td>
+                        <td style={{ textAlign: "right", color: "#64748b" }}>
+                          {pct}%
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
