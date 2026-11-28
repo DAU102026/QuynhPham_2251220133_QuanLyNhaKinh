@@ -60,7 +60,7 @@ def ensure_admin_account(email: str, password: str, name: str, phone: str = "090
             )
             user.set_password(password)
             user.save()
-            logger.info(f"✅ [InitDB] ĐÃ TẠO MỚI tài khoản Admin: {email} (Pass: {password})")
+            logger.info(f"✅ [InitDB] ĐÃ TẠO MỚI tài khoản Admin: {email}")
         else:
             changed = False
             if user.role != UserRole.ADMIN.value:
@@ -98,21 +98,28 @@ def main():
     print("🚀 [InitDB] Bắt đầu kiểm tra và khởi tạo dữ liệu quản trị tự động...")
     print("=" * 70)
 
-    # 1. Đảm bảo tài khoản admin123@gmail.com (pass: admin12345@)
-    ensure_admin_account(
-        email="admin123@gmail.com",
-        password="admin12345@",
-        name="Quản Trị Viên Hệ Thống",
-        phone="0900000001"
-    )
+    admin_configs = [
+        (
+            os.environ.get("INIT_ADMIN_1_EMAIL", "").strip(),
+            os.environ.get("INIT_ADMIN_1_PASSWORD", ""),
+            "Quản Trị Viên Hệ Thống",
+            "0900000001",
+            "INIT_ADMIN_1_EMAIL / INIT_ADMIN_1_PASSWORD",
+        ),
+        (
+            os.environ.get("INIT_ADMIN_2_EMAIL", "").strip(),
+            os.environ.get("INIT_ADMIN_2_PASSWORD", ""),
+            "Trần Văn Quản Trị",
+            "0912000001",
+            "INIT_ADMIN_2_EMAIL / INIT_ADMIN_2_PASSWORD",
+        ),
+    ]
 
-    # 2. Đảm bảo tài khoản admin@greenhouse.com (pass: Abcd@1234)
-    ensure_admin_account(
-        email="admin@greenhouse.com",
-        password="Abcd@1234",
-        name="Trần Văn Quản Trị",
-        phone="0912000001"
-    )
+    for email, password, name, phone, env_hint in admin_configs:
+        if not email or not password:
+            logger.warning(f"⚠️ [InitDB] Bỏ qua khởi tạo Admin do chưa cấu hình biến môi trường {env_hint}.")
+            continue
+        ensure_admin_account(email=email, password=password, name=name, phone=phone)
 
     print("=" * 70)
     print("✅ [InitDB] Hoàn tất quá trình khởi tạo dữ liệu quản trị.")
