@@ -1,0 +1,1864 @@
+/* DiagnosisSection.css - Chẩn đoán sâu bệnh AI */
+.diagnosis-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+}
+
+.ai-glow-icon {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: white;
+  border-radius: 12px;
+  font-size: 1.7rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+}
+
+.ai-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  background: #10b981;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
+  animation: pulse-dot 1.8s infinite;
+}
+
+@keyframes pulse-dot {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.diag-layout-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 1.75rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 900px) {
+  .diag-layout-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.diag-col-upload,
+.diag-col-details {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.diag-dropzone {
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 2px dashed #d1d5db;
+  border-radius: 14px;
+  padding: 1.5rem;
+  background: #f9fafb;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.diag-dropzone:hover {
+  border-color: #10b981;
+  background: #f0fdf4;
+}
+
+.diag-preview-box {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  min-height: 220px;
+  max-height: 260px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+}
+
+.diag-preview-box img {
+  width: 100%;
+  height: 250px;
+  object-fit: cover;
+  display: block;
+}
+
+.diag-preview-badge {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+}
+
+.diag-preview-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 220px;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-size: 0.86rem;
+  font-weight: 500;
+  border: 1.5px dashed #7dd3fc;
+  border-radius: 14px;
+  padding: 20px;
+  text-align: center;
+}
+
+.diag-preview-loading .spinner-dot {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #bae6fd;
+  border-top-color: #0284c7;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.diag-preview-error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 18px 16px;
+  min-height: 220px;
+  background: #fff8f8;
+  border: 1.5px dashed #fca5a5;
+  border-radius: 14px;
+}
+
+.diag-error-icon {
+  font-size: 2rem;
+  margin-bottom: 4px;
+}
+
+.diag-error-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #b91c1c;
+  margin-bottom: 4px;
+}
+
+.diag-error-desc {
+  font-size: 0.76rem;
+  color: #4b5563;
+  margin-bottom: 8px;
+  max-width: 320px;
+  line-height: 1.35;
+}
+
+.diag-error-hint {
+  font-size: 0.72rem;
+  color: #374151;
+  background: #fef2f2;
+  border: 1px solid #fee2e2;
+  border-radius: 6px;
+  padding: 6px 10px;
+  text-align: left;
+  max-width: 320px;
+  line-height: 1.4;
+}
+
+.url-input-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.url-input-label {
+  font-size: 0.78rem;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.url-input-field {
+  font-size: 0.85rem;
+  padding: 6px 10px;
+}
+
+.url-input-hint {
+  font-size: 0.71rem;
+  color: #6b7280;
+  margin-top: 2px;
+}
+
+.diag-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 640px) {
+  .diag-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.diag-symptom-input {
+  min-height: 75px;
+  resize: vertical;
+}
+
+.quick-suggestions-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.suggestions-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.suggestions-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.suggestion-pill-btn {
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  color: #374151;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.suggestion-pill-btn:hover {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.submit-action-row {
+  margin-top: 0.5rem;
+}
+
+.btn-primary-diagnose {
+  width: 100%;
+  padding: 13px 20px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: white;
+  font-weight: 600;
+  font-size: 1rem;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+  transition: all 0.2s;
+}
+
+.btn-primary-diagnose:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.4);
+}
+
+.btn-primary-diagnose:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.diagnosis-result-wrapper {
+  background: white;
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  padding: 1.75rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.result-banner-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  background: #f0fdf4;
+  border-left: 5px solid #10b981;
+  padding: 1.1rem 1.4rem;
+  border-radius: 12px;
+  gap: 1rem;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.08);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.summary-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 320px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.summary-badge-icon {
+  font-size: 1.5rem;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.summary-text-wrap {
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+}
+
+.summary-title-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #047857;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: inline-block;
+  white-space: normal;
+}
+
+.summary-quote {
+  margin: 4px 0 0 0;
+  color: #065f46;
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.55;
+  word-break: normal;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .result-banner-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 1rem;
+    gap: 1rem;
+  }
+
+  .summary-left {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .summary-actions {
+    width: 100%;
+    margin-top: 0.25rem;
+  }
+
+  .btn-banner-action {
+    flex: 1 1 auto;
+    text-align: center;
+    white-space: nowrap;
+  }
+}
+
+.btn-banner-action {
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.print-btn {
+  background: white;
+  border: 1px solid #d1d5db;
+  color: #374151;
+}
+
+.print-btn:hover {
+  background: #f9fafb;
+}
+
+.reset-btn {
+  background: #10b981;
+  border: none;
+  color: white;
+}
+
+.reset-btn:hover {
+  background: #059669;
+}
+
+.result-content-grid {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 1.75rem;
+}
+
+@media (max-width: 960px) {
+  .result-content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.result-left-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.result-image-card {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  background: #0f172a;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 240px;
+}
+
+.stage-image-container {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  margin: 0 auto;
+  padding: 0;
+  font-size: 0;
+  vertical-align: middle;
+}
+
+.stage-main-image {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.bbox-overlay-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bbox-box-rect {
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+
+.stage-controls-overlay {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.stage-watermark-tag {
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  pointer-events: auto;
+}
+
+.stage-mode-toggles {
+  display: inline-flex;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.82);
+  padding: 3px;
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  pointer-events: auto;
+}
+
+.btn-stage-toggle {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-stage-toggle:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.btn-stage-toggle.active {
+  background: #10b981;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.confidence-meter-container {
+  background: #f9fafb;
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1px solid #f3f4f6;
+}
+
+.meter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+  margin-bottom: 8px;
+}
+
+.meter-value {
+  color: #059669;
+  font-size: 1rem;
+}
+
+.confidence-progress-track {
+  height: 9px;
+  background: #e5e7eb;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.confidence-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+  border-radius: 9999px;
+  transition: width 0.8s ease-in-out;
+}
+
+.storage-status-card {
+  font-size: 0.82rem;
+}
+
+.storage-badge-synced {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.sync-timestamp {
+  font-size: 0.75rem;
+  color: #047857;
+  margin-top: 3px;
+}
+
+.storage-badge-unsynced {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  color: #4b5563;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.result-right-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.result-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status-badge {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.badge-critical {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.badge-high {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #ffedd5;
+}
+
+.badge-warning {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.badge-safe {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.growth-poor {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fee2e2;
+}
+
+.growth-average, .growth-good, .growth-excellent {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #dcfce7;
+}
+
+.pest-high {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.pest-medium, .pest-low, .pest-none {
+  background: #f3f4f6;
+  color: #374151;
+  border: 1px solid #e5e7eb;
+}
+
+.disease-headline-box {
+  border-bottom: 1px solid #f3f4f6;
+  padding-bottom: 0.85rem;
+}
+
+.disease-main-title {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #111827;
+  margin: 0 0 6px 0;
+  line-height: 1.3;
+}
+
+.disease-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+  color: #4b5563;
+}
+
+.scientific-name-italic em {
+  font-style: italic;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.pathogen-type-badge {
+  background: #e0f2fe;
+  color: #0369a1;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.symptoms-section-box {
+  background: #f9fafb;
+  border-radius: 12px;
+  padding: 1.1rem 1.35rem;
+  border: 1px solid #f3f4f6;
+}
+
+.section-small-title {
+  font-size: 0.95rem;
+  color: #1f2937;
+  margin: 0 0 10px 0;
+  font-weight: 600;
+}
+
+.symptoms-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.symptom-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.9rem;
+  color: #374151;
+  line-height: 1.45;
+}
+
+.checklist-bullet {
+  color: #10b981;
+  font-weight: bold;
+  background: #ecfdf5;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.greenhouse-actions-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  background: #eff6ff;
+  border-radius: 12px;
+  padding: 1.1rem 1.35rem;
+  border: 1px solid #bfdbfe;
+}
+
+.gh-icon-bubble {
+  font-size: 1.6rem;
+}
+
+.gh-info-text h4 {
+  font-size: 0.92rem;
+  color: #1e40af;
+  margin: 0 0 5px 0;
+  font-weight: 600;
+}
+
+.gh-info-text p {
+  font-size: 0.88rem;
+  color: #1e3a8a;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.ipm-treatment-container {
+  border-top: 1px solid #e5e7eb;
+  padding-top: 1.5rem;
+}
+
+.ipm-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.ipm-title-wrap h2 {
+  font-size: 1.25rem;
+  color: #111827;
+  margin: 0 0 4px 0;
+}
+
+.ipm-title-wrap p {
+  font-size: 0.86rem;
+  color: #6b7280;
+  margin: 0;
+}
+
+.ipm-view-tabs {
+  display: flex;
+  gap: 6px;
+  background: #f3f4f6;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.ipm-tab-toggle {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: #4b5563;
+  transition: all 0.15s;
+}
+
+.ipm-tab-toggle.active {
+  background: white;
+  color: #111827;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.treatment-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 1.25rem;
+}
+
+.treatment-card {
+  border-radius: 14px;
+  padding: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+
+.organic-card {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.chemical-card {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.card-top-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-icon {
+  font-size: 1.8rem;
+}
+
+.card-top-header h3 {
+  font-size: 1.05rem;
+  margin: 0;
+  color: #111827;
+}
+
+.organic-card .card-top-header h3 {
+  color: #065f46;
+}
+
+.chemical-card .card-top-header h3 {
+  color: #92400e;
+}
+
+.card-top-header small {
+  font-size: 0.78rem;
+  color: #6b7280;
+}
+
+.card-body-text p {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.6;
+  color: #1f2937;
+}
+
+.card-footer-tip {
+  font-size: 0.8rem;
+  color: #047857;
+  background: rgba(255, 255, 255, 0.6);
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.caution-tip {
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.result-bottom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 0.5rem;
+  border-top: 1px solid #f3f4f6;
+  padding-top: 1.25rem;
+}
+
+.btn-confirm-action {
+  background: #10b981;
+  color: white;
+  border: none;
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 10px 20px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-confirm-action:hover {
+  background: #059669;
+}
+
+.btn-confirmed {
+  background: #047857 !important;
+}
+
+.btn-secondary-action {
+  background: white;
+  color: #374151;
+  border: 1px solid #d1d5db;
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 10px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-secondary-action:hover {
+  background: #f9fafb;
+}
+
+.error-toast {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.spinner-circle {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  border-top-color: white;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   BẢNG ĐÁNH GIÁ MÔ HÌNH AI & BENCHMARK (MODEL EVALUATION CARD)
+══════════════════════════════════════════════════════════════════════ */
+.model-evaluation-card {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 1.35rem 1.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+
+.model-eval-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.9rem;
+}
+
+.model-eval-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.eval-icon-circle {
+  width: 44px;
+  height: 44px;
+  background: #e0f2fe;
+  color: #0284c7;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  border: 1px solid #bae6fd;
+}
+
+.eval-headline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.eval-headline-row h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.eval-grade-pill {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 9999px;
+}
+
+.eval-subtext {
+  margin: 3px 0 0 0;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.eval-compliance-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.compliance-icon {
+  background: #16a34a;
+  color: white;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+}
+
+.eval-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .eval-metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.eval-metric-box {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02);
+}
+
+.metric-box-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metric-icon {
+  font-size: 1rem;
+}
+
+.metric-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.metric-value-wrap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 2px 0;
+}
+
+.metric-big-number {
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.highlight-emerald {
+  color: #059669;
+}
+
+.highlight-blue {
+  color: #2563eb;
+}
+
+.highlight-purple {
+  color: #7c3aed;
+}
+
+.highlight-amber {
+  color: #d97706;
+}
+
+.highlight-green {
+  color: #047857;
+}
+
+.metric-badge-mini {
+  font-size: 0.7rem;
+  background: #f1f5f9;
+  color: #475569;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.metric-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.eval-details-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+@media (max-width: 768px) {
+  .eval-details-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.eval-detail-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: #334155;
+}
+
+.detail-key {
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.detail-val {
+  font-weight: 500;
+}
+
+.guardrail-passed {
+  color: #059669;
+  font-weight: 600;
+}
+
+/* Ẩn card phác đồ nếu không được chọn trên màn hình */
+.treatment-card-hidden-screen {
+  display: none !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   BẢNG IN TIÊU ĐỀ & CHÂN TRANG (MẶC ĐỊNH ẨN TRÊN MÀN HÌNH)
+══════════════════════════════════════════════════════════════════════ */
+.print-report-header,
+.print-report-footer {
+  display: none !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   QUY CHUẨN IN ẤN PDF & WINDOW.PRINT (@MEDIA PRINT)
+══════════════════════════════════════════════════════════════════════ */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10pt !important;
+    line-height: 1.4 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Ẩn toàn bộ thành phần giao diện không liên quan */
+  aside.sidebar,
+  header.top-bar,
+  .floating-chatbot-container,
+  .chat-toggle-btn,
+  .mobile-menu-btn,
+  .sidebar-backdrop,
+  .logout-overlay,
+  .page-heading,
+  .tab-bar,
+  .toast-message,
+  .diag-screen-alert,
+  .summary-actions,
+  .ipm-view-tabs,
+  .result-bottom-actions,
+  .storage-status-card,
+  .btn-banner-action,
+  .btn-confirm-action,
+  .btn-secondary-action,
+  .quick-suggestions-box,
+  .url-input-wrap,
+  .diag-dropzone,
+  .dropzone-remove-btn {
+    display: none !important;
+  }
+
+  /* Định dạng container chính rộng 100% không bị co rúm */
+  .app-shell,
+  .main-content,
+  .page-stack,
+  .diagnosis-container,
+  .diagnosis-result-wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  /* HIỂN THỊ BẢNG ĐẦU TRANG IN ẤN CHUYÊN NGHIỆP */
+  .print-report-header {
+    display: block !important;
+    border-bottom: 2px solid #059669;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+
+  .print-header-top {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: flex-start !important;
+    gap: 16px;
+  }
+
+  .print-org-brand {
+    font-size: 12pt;
+    font-weight: 800;
+    color: #065f46;
+    letter-spacing: 0.5px;
+  }
+
+  .print-org-sub {
+    font-size: 8pt;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    margin-top: 1px;
+  }
+
+  .print-org-center {
+    font-size: 8.5pt;
+    font-weight: 600;
+    color: #1e293b;
+    margin-top: 2px;
+  }
+
+  .print-meta-block {
+    text-align: right;
+    font-size: 8pt;
+    color: #475569;
+    border-left: 1px solid #cbd5e1;
+    padding-left: 10px;
+    white-space: nowrap;
+  }
+
+  .print-meta-line {
+    margin-bottom: 2px;
+  }
+
+  .print-meta-line span {
+    color: #64748b;
+  }
+
+  .print-tag-danger {
+    color: #b91c1c !important;
+    background: #fee2e2 !important;
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  .print-tag-safe {
+    color: #15803d !important;
+    background: #dcfce7 !important;
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  .print-title-section {
+    text-align: center;
+    margin: 10px 0 8px 0;
+  }
+
+  .print-main-title {
+    font-size: 14pt !important;
+    font-weight: 800 !important;
+    color: #064e3b !important;
+    margin: 0 !important;
+    letter-spacing: 0.5px;
+  }
+
+  .print-sub-title {
+    font-size: 8.5pt !important;
+    color: #64748b !important;
+    font-style: italic !important;
+    margin: 2px 0 0 0 !important;
+  }
+
+  .print-summary-strip {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 8px !important;
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 6px 10px !important;
+    margin-top: 8px !important;
+  }
+
+  .print-strip-col {
+    font-size: 8.5pt;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .strip-label {
+    font-size: 7.5pt;
+    color: #64748b;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .strip-val {
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  /* KHỐI TÓM TẮT BANNER - TRẢI RỘNG 100%, KHÔNG BỊ BÓ HẸP CHỮ */
+  .result-banner-card {
+    display: block !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    background: #f0fdf4 !important;
+    border: 1px solid #86efac !important;
+    border-left: 5px solid #10b981 !important;
+    padding: 8px 12px !important;
+    margin: 8px 0 12px 0 !important;
+    border-radius: 8px !important;
+  }
+
+  .summary-left {
+    display: flex !important;
+    width: 100% !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+
+  .summary-badge-icon {
+    font-size: 1.2rem !important;
+    margin-top: 0 !important;
+  }
+
+  .summary-text-wrap {
+    width: 100% !important;
+    flex: 1 1 auto !important;
+  }
+
+  .summary-title-tag {
+    font-size: 8pt !important;
+    font-weight: 800 !important;
+    color: #047857 !important;
+  }
+
+  .summary-quote {
+    font-size: 9.5pt !important;
+    font-weight: 600 !important;
+    color: #064e3b !important;
+    margin: 2px 0 0 0 !important;
+    line-height: 1.45 !important;
+    word-wrap: break-word !important;
+    white-space: normal !important;
+  }
+
+  /* KHỐI NỘI DUNG 2 CỘT GỌN GÀNG VỪA VẶN TRANG */
+  .result-content-grid {
+    display: grid !important;
+    grid-template-columns: 190px 1fr !important;
+    gap: 14px !important;
+    margin-bottom: 10px !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .result-left-column {
+    gap: 8px !important;
+  }
+
+  .result-image-card {
+    height: 155px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+  }
+
+  .result-leaf-img {
+    height: 100% !important;
+    object-fit: cover !important;
+  }
+
+  .image-watermark {
+    font-size: 7pt !important;
+    padding: 2px 6px !important;
+    bottom: 4px !important;
+    left: 4px !important;
+  }
+
+  .confidence-meter-container {
+    padding: 6px 8px !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #f8fafc !important;
+    border-radius: 6px !important;
+  }
+
+  .meter-header {
+    font-size: 8pt !important;
+    margin-bottom: 4px !important;
+  }
+
+  .meter-value {
+    font-size: 9pt !important;
+  }
+
+  .confidence-progress-track {
+    height: 6px !important;
+  }
+
+  .result-right-column {
+    gap: 8px !important;
+  }
+
+  .result-badges-row {
+    gap: 6px !important;
+  }
+
+  .status-badge {
+    font-size: 7.5pt !important;
+    padding: 2px 8px !important;
+    border-radius: 4px !important;
+  }
+
+  .disease-headline-box {
+    padding-bottom: 6px !important;
+  }
+
+  .disease-main-title {
+    font-size: 13pt !important;
+    margin: 0 0 3px 0 !important;
+    color: #0f172a !important;
+  }
+
+  .disease-meta-line {
+    font-size: 8.5pt !important;
+    gap: 8px !important;
+  }
+
+  .pathogen-type-badge {
+    font-size: 7.5pt !important;
+    padding: 1px 6px !important;
+  }
+
+  .symptoms-section-box {
+    padding: 8px 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 6px !important;
+    background: #f8fafc !important;
+  }
+
+  .section-small-title {
+    font-size: 8.5pt !important;
+    margin-bottom: 5px !important;
+  }
+
+  .symptoms-checklist {
+    gap: 4px !important;
+  }
+
+  .symptom-row {
+    font-size: 8.5pt !important;
+    gap: 6px !important;
+    line-height: 1.35 !important;
+  }
+
+  .checklist-bullet {
+    width: 14px !important;
+    height: 14px !important;
+    font-size: 7pt !important;
+    margin-top: 1px !important;
+  }
+
+  .greenhouse-actions-box {
+    padding: 6px 10px !important;
+    border-radius: 6px !important;
+    gap: 8px !important;
+    border: 1px solid #bfdbfe !important;
+    background: #eff6ff !important;
+  }
+
+  .gh-icon-bubble {
+    font-size: 1.1rem !important;
+  }
+
+  .gh-info-text h4 {
+    font-size: 8.5pt !important;
+    margin-bottom: 2px !important;
+  }
+
+  .gh-info-text p {
+    font-size: 8pt !important;
+    line-height: 1.35 !important;
+  }
+
+  /* KHỐI ĐÁNH GIÁ MÔ HÌNH TRONG BẢN IN */
+  .model-evaluation-card {
+    background: #f8fafc !important;
+    border: 1px solid #94a3b8 !important;
+    border-radius: 8px !important;
+    padding: 8px 12px !important;
+    margin: 8px 0 !important;
+    gap: 8px !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .model-eval-header {
+    padding-bottom: 6px !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .eval-icon-circle {
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 1rem !important;
+    border-radius: 6px !important;
+  }
+
+  .eval-headline-row h3 {
+    font-size: 10pt !important;
+  }
+
+  .eval-grade-pill {
+    font-size: 7.5pt !important;
+    padding: 1px 6px !important;
+  }
+
+  .eval-subtext {
+    font-size: 7.5pt !important;
+  }
+
+  .eval-compliance-badge {
+    font-size: 7.5pt !important;
+    padding: 3px 8px !important;
+  }
+
+  .eval-metrics-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 8px !important;
+  }
+
+  .eval-metric-box {
+    padding: 6px 8px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    gap: 3px !important;
+  }
+
+  .metric-label {
+    font-size: 7.5pt !important;
+  }
+
+  .metric-big-number {
+    font-size: 12pt !important;
+  }
+
+  .metric-badge-mini {
+    font-size: 6.5pt !important;
+    padding: 1px 4px !important;
+  }
+
+  .metric-hint {
+    font-size: 6.8pt !important;
+    line-height: 1.25 !important;
+  }
+
+  .eval-details-row {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 4px 12px !important;
+    padding: 6px 8px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+  }
+
+  .eval-detail-item {
+    font-size: 7.8pt !important;
+  }
+
+  /* KHỐI PHÁC ĐỒ ĐIỀU TRỊ - HIỆN CẢ 2 BÊN NHAU */
+  .ipm-treatment-container {
+    border-top: 1px dashed #cbd5e1 !important;
+    padding-top: 8px !important;
+    margin-top: 4px !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .ipm-header-row {
+    margin-bottom: 6px !important;
+  }
+
+  .ipm-title-wrap h2 {
+    font-size: 10.5pt !important;
+    margin: 0 !important;
+    color: #064e3b !important;
+  }
+
+  .ipm-title-wrap p {
+    font-size: 7.8pt !important;
+  }
+
+  .treatment-cards-grid {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+  }
+
+  .treatment-card {
+    display: flex !important;
+    padding: 8px 10px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    gap: 6px !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .treatment-card-hidden-screen {
+    display: flex !important;
+  }
+
+  .organic-card {
+    background: #f0fdf4 !important;
+    border-color: #86efac !important;
+  }
+
+  .chemical-card {
+    background: #fffbeb !important;
+    border-color: #fde68a !important;
+  }
+
+  .card-top-header {
+    gap: 6px !important;
+  }
+
+  .card-icon {
+    font-size: 1.1rem !important;
+  }
+
+  .card-top-header h3 {
+    font-size: 9pt !important;
+  }
+
+  .card-top-header small {
+    font-size: 7pt !important;
+  }
+
+  .card-body-text p {
+    font-size: 8.2pt !important;
+    line-height: 1.4 !important;
+  }
+
+  .card-footer-tip {
+    font-size: 7.2pt !important;
+    padding: 4px 6px !important;
+  }
+
+  /* KHỐI CHÂN TRANG IN ẤN BÁO CÁO (CHỮ KÝ & DẤU MỘC) */
+  .print-report-footer {
+    display: block !important;
+    margin-top: 14px !important;
+    border-top: 1px solid #cbd5e1 !important;
+    padding-top: 8px !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .print-footer-disclaimer {
+    font-size: 7.2pt !important;
+    color: #64748b !important;
+    line-height: 1.4 !important;
+    margin-bottom: 14px !important;
+    text-align: justify !important;
+  }
+
+  .print-footer-signatures {
+    display: flex !important;
+    justify-content: space-around !important;
+    align-items: flex-start !important;
+    text-align: center !important;
+  }
+
+  .print-sign-block {
+    width: 220px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+  }
+
+  .sign-role-title {
+    font-size: 8.5pt !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    text-transform: uppercase !important;
+  }
+
+  .sign-hint-text {
+    font-size: 7pt !important;
+    color: #64748b !important;
+    font-style: italic !important;
+    margin-top: 1px !important;
+  }
+
+  .sign-space-area {
+    height: 45px !important;
+  }
+
+  .print-stamp-seal {
+    height: 45px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .seal-circle {
+    width: 44px !important;
+    height: 44px !important;
+    border: 2px dashed #059669 !important;
+    border-radius: 50% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: #059669 !important;
+    transform: rotate(-10deg) !important;
+    padding: 2px !important;
+  }
+
+  .seal-top {
+    font-size: 4.5pt !important;
+    font-weight: 800 !important;
+  }
+
+  .seal-mid {
+    font-size: 5.5pt !important;
+    font-weight: 900 !important;
+    border-top: 0.5px solid #059669 !important;
+    border-bottom: 0.5px solid #059669 !important;
+    padding: 0 2px !important;
+  }
+
+  .seal-bot {
+    font-size: 4pt !important;
+    font-weight: 700 !important;
+  }
+
+  .sign-name-text {
+    font-size: 8.5pt !important;
+    font-weight: 700 !important;
+    color: #1e293b !important;
+  }
+}

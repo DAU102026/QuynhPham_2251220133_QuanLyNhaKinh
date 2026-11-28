@@ -1,0 +1,47 @@
+services:
+  # ── 1. DỊCH VỤ BACKEND DJANGO REST FRAMEWORK (ASGI) ──
+  - type: web
+    name: quan-ly-nha-kinh
+    env: docker
+    dockerfilePath: Backend/Dockerfile
+    dockerContext: Backend
+    plan: free
+    region: singapore
+    envVars:
+      - key: PORT
+        value: 8020
+      - key: DEBUG
+        value: "False"
+      - key: ALLOWED_HOSTS
+        value: "*"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URL
+        sync: false
+      - key: MONGODB_DB
+        value: "admins"
+      - key: CLIENT_URL
+        value: "https://nha-kinh-thong-minh-ztc6.onrender.com"
+      - key: CLOUDINARY_NAME
+        sync: false
+      - key: CLOUDINARY_KEY
+        sync: false
+      - key: CLOUDINARY_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-3.5-flash-lite"
+      - key: INFURA_URL
+        sync: false
+
+  # ── 2. DỊCH VỤ FRONTEND REACT + NGINX REVERSE PROXY ──
+  - type: web
+    name: nha-kinh-thong-minh-ztc6
+    env: docker
+    dockerfilePath: Frontend/Dockerfile
+    dockerContext: Frontend
+    plan: free
+    region: singapore

@@ -1,0 +1,15 @@
+.venv
+venv
+ENV
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.git
+.gitignore
+.dockerignore
+.env
+tmp
+test_*.py
+*.log
+.pytest_cache

@@ -1,0 +1,31 @@
+# Ultralytics YOLOv8 Agricultural Plant Disease & Pest Dataset Configuration
+# GreenHouse AI Disease & Pest Detection Pipeline
+# Aligned strictly with DEFAULT_DISEASE_LABELS in Backend/common/yolo_detector/labels.py
+
+path: ../datasets/crop_disease # dataset root directory
+train: images/train            # train images (relative to 'path')
+val: images/val                # val images (relative to 'path')
+test: images/test              # test images (optional)
+
+# Number of classes
+nc: 17
+
+# Classes mapping strictly aligned with DEFAULT_DISEASE_LABELS
+names:
+  0: late_blight
+  1: early_blight
+  2: powdery_mildew
+  3: spider_mites
+  4: thrips
+  5: whitefly
+  6: bacterial_soft_rot
+  7: healthy
+  8: insect_damage
+  9: leaf_spot
+  10: chlorosis
+  11: root_rot
+  12: white_rust
+  13: white_leaf_spot
+  14: blossom_end_rot
+  15: anthracnose_fruit
+  16: fruit_borer
