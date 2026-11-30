@@ -504,7 +504,7 @@ export default function ProductDetailModal({
                   <strong className="spec-value">
                     {product.cropCycle
                       ? `${product.cropCycle.cycleCode ? `[${product.cropCycle.cycleCode}] ` : ""}${product.cropCycle.name || "Vụ chuẩn"}`
-                      : "Thu hoạch bổ sung / Tự do"}
+                      : "Chưa liên kết vụ trồng"}
                   </strong>
                 </div>
 
@@ -555,7 +555,7 @@ export default function ProductDetailModal({
               <div className="prod-notes-card">
                 <p>
                   {product.notes ||
-                    "Lô nông sản đạt tiêu chuẩn độ ẩm, không tồn dư thuốc bảo vệ thực vật, đã qua sơ chế phân loại đóng gói theo quy chuẩn bảo quản mát 8 - 12°C."}
+                    "Lô nông sản đạt tiêu chuẩn độ ẩm và quy trình cách ly PHI VietGAP, đã qua sơ chế phân loại đóng gói theo quy chuẩn bảo quản mát 8 - 12°C."}
                 </p>
               </div>
             </div>

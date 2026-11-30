@@ -103,10 +103,39 @@ export default function TraceabilityPage({ isWorkspace = false }) {
       localStorage.getItem("accessToken") ||
       sessionStorage.getItem("accessToken");
     if (!token || token === "null" || token === "undefined") {
-      // Khách vãng lai / người tiêu dùng ẩn danh: Tải danh sách sản phẩm công khai để hiển thị gợi ý tra cứu
+      // Khách vãng lai / người tiêu dùng ẩn danh: Tải danh sách sản phẩm công khai để hiển thị gợi ý tra cứu & bộ lọc
       try {
         const publicRes = await api.get("/public/products?limit=50");
-        setRecentProducts(publicRes.data?.data || []);
+        const pubProducts = publicRes.data?.data || [];
+        setRecentProducts(pubProducts);
+
+        const ghMap = new Map();
+        const cycleMap = new Map();
+        const cropMap = new Map();
+        pubProducts.forEach((p) => {
+          const gh = p.greenhouse || p.cropCycle?.greenhouse;
+          if (gh && (gh._id || gh.id) && gh.name) {
+            ghMap.set(String(gh._id || gh.id), { _id: gh._id || gh.id, name: gh.name });
+          }
+          const cyc = p.cropCycle;
+          if (cyc && (cyc._id || cyc.id)) {
+            cycleMap.set(String(cyc._id || cyc.id), {
+              _id: cyc._id || cyc.id,
+              name: cyc.name || cyc.cycleCode || "Vụ trồng",
+              cycleCode: cyc.cycleCode || "",
+              greenhouse: cyc.greenhouse || p.greenhouse || null,
+            });
+          }
+          const cr = p.crops;
+          if (cr && (cr._id || cr.id) && cr.name) {
+            cropMap.set(String(cr._id || cr.id), { _id: cr._id || cr.id, name: cr.name });
+          } else if (p.name) {
+            cropMap.set(p.name, { _id: p.name, name: p.name });
+          }
+        });
+        setGreenhouses(Array.from(ghMap.values()));
+        setCropCycles(Array.from(cycleMap.values()));
+        setCrops(Array.from(cropMap.values()));
       } catch (e) {
         console.warn("Lỗi tải nông sản công khai:", e);
       }
@@ -471,9 +500,11 @@ export default function TraceabilityPage({ isWorkspace = false }) {
 
           {/* Cryptographic Blockchain Badge */}
           {(() => {
-            const isInvalid = blockchainProof?.status === "invalid";
-            const isVerified = Boolean(blockchainProof?.isValid || blockchainProof?.status === "valid");
-            const isUnavailOrPending = !isInvalid && !isVerified && Boolean(blockchainProof);
+            const bcStatus = String(blockchainProof?.status || "").toLowerCase();
+            const isInvalid = bcStatus === "invalid";
+            const isVerified = Boolean(blockchainProof?.isValid || bcStatus === "valid");
+            const isNotRegistered = bcStatus === "not_registered";
+            const isUnavailOrPending = !isInvalid && !isVerified;
             return (
               <div
                 className="trace-blockchain-badge-card"
@@ -493,7 +524,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                   >
                     {isInvalid
                       ? "🚨 CẢNH BÁO TOÀN VẸN: Dữ Liệu Đã Bị Can Thiệp / Sửa Đổi"
-                      : blockchainProof?.status === "not_registered"
+                      : isNotRegistered
                       ? "⏳ Chưa ghi nhận on-chain trên Sepolia"
                       : isUnavailOrPending
                       ? "⚠️ Chưa thể xác minh — chưa kết nối được Sepolia RPC/Contract"
@@ -508,7 +539,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                   >
                     {isInvalid
                       ? "Mã băm SHA-256 tính từ sản lượng/thông tin thực tế KHÔNG TRÙNG KHỚP với mã niêm phong trên Sổ cái Blockchain!"
-                      : blockchainProof?.status === "not_registered"
+                      : isNotRegistered
                       ? "Lô nông sản đang ở trạng thái off-chain (chưa phát tán giao dịch lên mạng Ethereum Sepolia)."
                       : isUnavailOrPending
                       ? "Không đọc được dữ liệu xác minh từ Ethereum Sepolia RPC/Smart Contract tại thời điểm tra cứu."
