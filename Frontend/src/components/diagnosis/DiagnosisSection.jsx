@@ -392,7 +392,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
     }
   };
 
-  const getGrowthStatusBadge = (status) => {
+  const getGrowthStatusBadge = (status, { isHealthy = false, detected = false, diagnosisStatus = "" } = {}) => {
     switch (status) {
       case "poor":
         return { label: "Kém (Poor)", cls: "growth-poor" };
@@ -403,11 +403,17 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
       case "excellent":
         return { label: "Xuất sắc (Excellent)", cls: "growth-excellent" };
       default:
+        if (diagnosisStatus === "uncertain") {
+          return { label: "Chưa xác định", cls: "growth-average" };
+        }
+        if (detected || !isHealthy) {
+          return { label: "Cần theo dõi", cls: "growth-average" };
+        }
         return { label: status || "Bình thường", cls: "growth-average" };
     }
   };
 
-  const getPestStatusBadge = (status) => {
+  const getPestStatusBadge = (status, { isHealthy = false, detected = false, diagnosisStatus = "" } = {}) => {
     switch (status) {
       case "high":
         return { label: "Mật độ cao (High)", cls: "pest-high" };
@@ -416,13 +422,19 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
       case "low":
         return { label: "Mật độ thấp (Low)", cls: "pest-low" };
       default:
+        if (diagnosisStatus === "uncertain") {
+          return { label: "Chưa xác định", cls: "pest-low" };
+        }
+        if (detected || !isHealthy) {
+          return { label: "Có dấu hiệu bệnh", cls: "pest-medium" };
+        }
         return { label: "Không có (None)", cls: "pest-none" };
     }
   };
 
   const getConfidencePercent = (conf) => {
-    if (typeof conf !== "number") return 95;
-    return Math.min(100, Math.round(conf * 100));
+    if (typeof conf !== "number" || Number.isNaN(conf)) return 0;
+    return Math.min(100, Math.max(0, Math.round(conf * 100)));
   };
 
   return (
@@ -1095,7 +1107,11 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                 })()}
 
                 {(() => {
-                  const g = getGrowthStatusBadge(diagnosisData.growth_status);
+                  const g = getGrowthStatusBadge(diagnosisData.growth_status, {
+                    isHealthy: Boolean(diagnosisData.is_healthy),
+                    detected: Boolean(diagnosisData.detected),
+                    diagnosisStatus: diagnosisData.diagnosis_status || ""
+                  });
                   return (
                     <span className={`status-badge ${g.cls}`}>
                       🌱 Sinh trưởng: {g.label}
@@ -1104,7 +1120,11 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                 })()}
 
                 {(() => {
-                  const p = getPestStatusBadge(diagnosisData.pest_status);
+                  const p = getPestStatusBadge(diagnosisData.pest_status, {
+                    isHealthy: Boolean(diagnosisData.is_healthy),
+                    detected: Boolean(diagnosisData.detected),
+                    diagnosisStatus: diagnosisData.diagnosis_status || ""
+                  });
                   return (
                     <span className={`status-badge ${p.cls}`}>
                       🐛 Mật độ dịch: {p.label}
@@ -1119,7 +1139,13 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                     border: `1px solid ${diagnosisData.diagnosis_status === 'confirmed' ? '#86efac' : (diagnosisData.diagnosis_status === 'suspected' ? '#fcd34d' : '#a5b4fc')}`,
                     fontWeight: 600
                   }}>
-                    {diagnosisData.diagnosis_status === 'confirmed' ? '🎯 Xác thực lâm sàng' : (diagnosisData.diagnosis_status === 'suspected' ? '⚠️ Nghi vấn lâm sàng' : '❓ Chưa đủ bằng chứng')}
+                    {diagnosisData.diagnosis_status === 'confirmed'
+                      ? '🎯 Xác thực lâm sàng'
+                      : (diagnosisData.diagnosis_status === 'suspected'
+                        ? '⚠️ Nghi vấn lâm sàng'
+                        : (diagnosisData.diagnosis_status === 'uncertain' || diagnosisData.is_uncertain
+                          ? '❓ Không chắc chắn (< 60%)'
+                          : '❓ Chưa đủ bằng chứng'))}
                   </span>
                 )}
               </div>
@@ -1189,7 +1215,7 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
                     </span>
                   )}
                   <span style={{ fontSize: "12px", color: "#64748b" }}>
-                    Độ tin cậy: <strong>{diagnosisData.diagnosis?.confidence_score || Math.round((diagnosisData.confidence || 0.88) * 100)}%</strong>
+                    Độ tin cậy: <strong>{diagnosisData.diagnosis?.confidence_score ?? Math.round((diagnosisData.confidence ?? 0) * 100)}%</strong>
                   </span>
                 </div>
 

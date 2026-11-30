@@ -222,6 +222,8 @@ def product_list(request):
             cycle_obj = CropCycle.objects(id=ObjectId(cycle_id)).first()
         except Exception:
             pass
+    if not cycle_obj:
+        raise ApiError(400, "Vui lòng chọn vụ trồng liên kết hợp lệ để kiểm tra nguồn gốc và thời gian cách ly PHI (BR-04).")
 
     crops_id = data.get('crops')
     crop_obj = Vegetable.objects(id=ObjectId(crops_id)).first() if crops_id else None
@@ -265,7 +267,8 @@ def product_list(request):
         if assigned_gh is False or str(assigned_gh) != str(target_gh_id):
             raise ApiError(403, "Bạn chỉ có thể tạo sản phẩm cho nhà kính được phân công.")
 
-    batch_code = data.get('batchCode') or f"BATCH-{int(datetime.datetime.utcnow().timestamp()):X}"
+    now_utc = datetime.datetime.utcnow()
+    batch_code = data.get('batchCode') or f"BATCH-{now_utc.strftime('%Y%m%d')}-{int(now_utc.timestamp()) % 10000:04d}"
 
     status_val = data.get('status', ProductStatus.PROCESSING.value)
     if status_val and not ProductStatus.has_value(status_val):

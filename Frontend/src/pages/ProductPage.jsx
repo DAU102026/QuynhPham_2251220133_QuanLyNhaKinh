@@ -443,6 +443,11 @@ export default function ProductPage() {
       return;
     }
 
+    if (!editingId && !form.cropCycle) {
+      showToast("Vui lòng chọn vụ trồng liên kết để kiểm tra điều kiện thu hoạch & thời gian cách ly PHI (BR-04).", "error");
+      return;
+    }
+
     if (!form.totalQuantity || Number(form.totalQuantity) <= 0) {
       showToast("Tổng sản lượng thu hoạch phải lớn hơn 0", "error");
       return;
@@ -1040,12 +1045,13 @@ export default function ProductPage() {
 
               <div className="prod-form-grid-3">
                 <div className="agri-field">
-                  <label className="agri-label">Vụ trồng liên quan</label>
+                  <label className="agri-label">Vụ trồng liên quan <span className="agri-required">*</span></label>
                   <select
                     className="agri-select"
                     name="cropCycle"
                     value={form.cropCycle}
                     onChange={handleCropCycleChange}
+                    required={!editingId}
                   >
                     <option value="">-- Chọn vụ trồng liên kết --</option>
                     {cropCycles.map((c) => (
