@@ -372,15 +372,22 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
     setOverlayMode("interactive");
   };
 
-  const getSeverityBadge = (severity) => {
+  const getSeverityBadge = (severity, { isHealthy = false, detected = false, diagnosisStatus = "" } = {}) => {
     switch (severity) {
       case "critical":
         return { label: "Nguy cấp (Critical)", cls: "badge-critical", icon: "🚨" };
       case "high":
         return { label: "Nghiêm trọng (High)", cls: "badge-high", icon: "🟠" };
       case "warning":
+      case "medium":
         return { label: "Cảnh báo (Warning)", cls: "badge-warning", icon: "⚠️" };
       default:
+        if (diagnosisStatus === "uncertain") {
+          return { label: "Chưa chắc chắn (Cần kiểm tra)", cls: "badge-warning", icon: "❓" };
+        }
+        if (detected || !isHealthy) {
+          return { label: "Cảnh báo (Có dấu hiệu bệnh)", cls: "badge-warning", icon: "⚠️" };
+        }
         return { label: "An toàn / Bình thường", cls: "badge-safe", icon: "✅" };
     }
   };
@@ -1075,7 +1082,11 @@ export default function DiagnosisSection({ beds = [], crops = [], onDiagnoseSucc
               {/* Huy hiệu / Badges trạng thái */}
               <div className="result-badges-row">
                 {(() => {
-                  const s = getSeverityBadge(diagnosisData.severity);
+                  const s = getSeverityBadge(diagnosisData.severity, {
+                    isHealthy: Boolean(diagnosisData.is_healthy),
+                    detected: Boolean(diagnosisData.detected),
+                    diagnosisStatus: diagnosisData.diagnosis_status || ""
+                  });
                   return (
                     <span className={`status-badge ${s.cls}`}>
                       {s.icon} Mức độ: {s.label}

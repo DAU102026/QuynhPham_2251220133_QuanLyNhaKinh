@@ -470,53 +470,70 @@ export default function TraceabilityPage({ isWorkspace = false }) {
           </div>
 
           {/* Cryptographic Blockchain Badge */}
-          <div
-            className="trace-blockchain-badge-card"
-            style={{
-              borderColor: blockchainProof && !blockchainProof.isValid ? "#ef4444" : undefined,
-              backgroundColor: blockchainProof && !blockchainProof.isValid ? "#fef2f2" : undefined
-            }}
-          >
-            <div>
-              <h3
+          {(() => {
+            const isInvalid = blockchainProof?.status === "invalid";
+            const isVerified = Boolean(blockchainProof?.isValid || blockchainProof?.status === "valid");
+            const isUnavailOrPending = !isInvalid && !isVerified && Boolean(blockchainProof);
+            return (
+              <div
+                className="trace-blockchain-badge-card"
                 style={{
-                  fontSize: "16px",
-                  fontWeight: 800,
-                  color: blockchainProof && !blockchainProof.isValid ? "#991b1b" : "#065f46",
-                  margin: "0 0 4px 0"
+                  borderColor: isInvalid ? "#ef4444" : isUnavailOrPending ? "#f59e0b" : undefined,
+                  backgroundColor: isInvalid ? "#fef2f2" : isUnavailOrPending ? "#fffbeb" : undefined
                 }}
               >
-                {blockchainProof && !blockchainProof.isValid
-                  ? "🚨 CẢNH BÁO TOÀN VẸN: Dữ Liệu Đã Bị Can Thiệp / Sửa Đổi"
-                  : "🛡️ Chứng Thực Bất Biến Cryptographic Blockchain"}
-              </h3>
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: "13px",
-                  color: blockchainProof && !blockchainProof.isValid ? "#b91c1c" : "#047857"
-                }}
-              >
-                {blockchainProof && !blockchainProof.isValid
-                  ? "Mã băm SHA-256 tính từ sản lượng/thông tin thực tế KHÔNG TRÙNG KHỚP với mã niêm phong trên Sổ cái Blockchain!"
-                  : "Dữ liệu được bảo vệ bằng hàm băm mật mã học SHA-256 đối chiếu với Sổ cái phân tán"}
-              </p>
-            </div>
+                <div>
+                  <h3
+                    style={{
+                      fontSize: "16px",
+                      fontWeight: 800,
+                      color: isInvalid ? "#991b1b" : isUnavailOrPending ? "#b45309" : "#065f46",
+                      margin: "0 0 4px 0"
+                    }}
+                  >
+                    {isInvalid
+                      ? "🚨 CẢNH BÁO TOÀN VẸN: Dữ Liệu Đã Bị Can Thiệp / Sửa Đổi"
+                      : blockchainProof?.status === "not_registered"
+                      ? "⏳ Chưa ghi nhận on-chain trên Sepolia"
+                      : isUnavailOrPending
+                      ? "⚠️ Chưa thể xác minh — chưa kết nối được Sepolia RPC/Contract"
+                      : "🛡️ Chứng Thực Bất Biến Cryptographic Blockchain"}
+                  </h3>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "13px",
+                      color: isInvalid ? "#b91c1c" : isUnavailOrPending ? "#92400e" : "#047857"
+                    }}
+                  >
+                    {isInvalid
+                      ? "Mã băm SHA-256 tính từ sản lượng/thông tin thực tế KHÔNG TRÙNG KHỚP với mã niêm phong trên Sổ cái Blockchain!"
+                      : blockchainProof?.status === "not_registered"
+                      ? "Lô nông sản đang ở trạng thái off-chain (chưa phát tán giao dịch lên mạng Ethereum Sepolia)."
+                      : isUnavailOrPending
+                      ? "Không đọc được dữ liệu xác minh từ Ethereum Sepolia RPC/Smart Contract tại thời điểm tra cứu."
+                      : "Dữ liệu được bảo vệ bằng hàm băm mật mã học SHA-256 đối chiếu với Sổ cái phân tán"}
+                  </p>
+                </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span
-                className="trace-hash-pill"
-                style={
-                  blockchainProof && !blockchainProof.isValid
-                    ? { background: "#fee2e2", borderColor: "#f87171", color: "#991b1b" }
-                    : {}
-                }
-                onClick={() => handleCopyHash(blockchainProof?.onChainHash || lot?.blockchain?.dataHash)}
-              >
-                {copiedHash ? "✓ Đã sao chép" : `HASH: ${(blockchainProof?.onChainHash || lot?.blockchain?.dataHash || "0x4532ca08").slice(0, 16)}...`}
-              </span>
-            </div>
-          </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span
+                    className="trace-hash-pill"
+                    style={
+                      isInvalid
+                        ? { background: "#fee2e2", borderColor: "#f87171", color: "#991b1b" }
+                        : isUnavailOrPending
+                        ? { background: "#fef3c7", borderColor: "#f59e0b", color: "#92400e" }
+                        : {}
+                    }
+                    onClick={() => handleCopyHash(blockchainProof?.onChainHash || lot?.blockchain?.dataHash)}
+                  >
+                    {copiedHash ? "✓ Đã sao chép" : `HASH: ${(blockchainProof?.onChainHash || lot?.blockchain?.dataHash || "0x4532ca08").slice(0, 16)}...`}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* ── 5 GIAI ĐOẠN TIMELINE NÔNG SẢN ── */}
           <div className="trace-timeline-container">
@@ -583,7 +600,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                 </div>
               </div>
               <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "10px", padding: "12px 14px", fontSize: "13px", color: "#166534" }}>
-                <strong>🤖 Đánh giá Bác Sĩ Cây Trồng AI:</strong> Cây sinh trưởng tối ưu dưới hệ thống thị giác máy tính tự động. 100% không tồn dư hóa chất BVTV độc hại.
+                <strong>🤖 Hồ sơ theo dõi AI &amp; Cách ly PHI:</strong> Tình trạng sâu bệnh và nhật ký cách ly thuốc BVTV (PHI) được ghi nhận theo quy trình canh tác VietGAP.
               </div>
             </div>
 
@@ -810,7 +827,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                 </div>
                 <div className="crop-metric-item">
                   <span>Điểm phân phối:</span>
-                  <strong>Hệ thống Chuỗi Siêu thị & Cửa hàng Nông sản Sạch</strong>
+                  <strong>Điểm tập kết &amp; phân phối lô nông sản đạt chuẩn VietGAP</strong>
                 </div>
                 <div className="crop-metric-item">
                   <span>Bảo chứng niêm phong:</span>
@@ -941,7 +958,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                 <div><strong>Hotline CSKH:</strong> <span style={{ color: "#059669", fontWeight: 700 }}>{location?.greenhouse?.phone || "0988 123 456"}</span></div>
               </div>
               <div style={{ marginTop: "10px" }}>
-                <Link to="/shop" style={{
+                <Link to="/traceability" style={{
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "6px",
@@ -950,7 +967,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                   color: "#059669",
                   textDecoration: "none"
                 }}>
-                  🛒 Khám phá thêm nông sản sạch tại Cửa Hàng →
+                  🔍 Tra cứu thêm lô nông sản VietGAP khác →
                 </Link>
               </div>
             </div>
