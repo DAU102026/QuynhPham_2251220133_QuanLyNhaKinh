@@ -835,15 +835,15 @@ def _merge_yolo_into_fallback(fallback_res: dict, yolo_result: dict, symptoms: s
     tier1_top3 = yolo_result.get("tier1_top3", [])
     organ = yolo_result.get("plant_part_detected", "Lá")
 
-    crop_name = (tier1_top1["crop"] if tier1_top1 and tier1_top1.get("confidence", 0) > 0.40 else (crop_type or "Chưa xác định qua mô hình cục bộ"))
+    crop_name = (tier1_top1["crop"] if tier1_top1 and tier1_top1.get("confidence", 0) >= 0.60 else (crop_type or "Chưa xác định qua mô hình cục bộ"))
     fallback_res["plant_name"] = crop_name
     fallback_res["crop_name"] = crop_name
     fallback_res["produce_name"] = crop_name
     fallback_res["produce_type"] = crop_name
-    crop_conf = float(tier1_top1["confidence"]) if (tier1_top1 and tier1_top1.get("confidence", 0) > 0.40) else 0.85
+    crop_conf = float(tier1_top1["confidence"]) if (tier1_top1 and tier1_top1.get("confidence", 0) >= 0.60) else 0.0
     fallback_res["produce_confidence"] = round(crop_conf, 2)
     fallback_res["crop_confidence"] = round(crop_conf, 2)
-    fallback_res["disease_confidence"] = fallback_res.get("confidence", 0.88)
+    fallback_res["disease_confidence"] = fallback_res.get("confidence", 0.0)
     fallback_res["plant_part"] = organ
     fallback_res["plant_part_detected"] = organ
 
@@ -890,8 +890,8 @@ def _merge_yolo_into_fallback(fallback_res: dict, yolo_result: dict, symptoms: s
                 })
         fallback_res["differential_diagnoses"] = diffs
 
-    # 2. ƯU TIÊN 2: Khi không phát hiện Bounding Box tổn thương, tham chiếu mô hình phân loại Tầng 1
-    elif tier1_top1 and tier1_top1.get("confidence", 0) > 0.40 and "healthy" not in tier1_top1.get("key", ""):
+    # 2. ƯU TIÊN 2: Khi không phát hiện Bounding Box tổn thương, tham chiếu mô hình phân loại Tầng 1 (>= 0.60)
+    elif tier1_top1 and tier1_top1.get("confidence", 0) >= 0.60 and "healthy" not in tier1_top1.get("key", ""):
         fallback_res["detected"] = True
         fallback_res["is_healthy"] = False
         fallback_res["health_status"] = "Bất thường / Có triệu chứng hại"
@@ -1278,8 +1278,24 @@ QUY TẮC NHẬN DIỆN & BOUNDING BOX (box_2d):
             if isinstance(data.get("diagnosis"), dict) and data["diagnosis"].get("category"):
                 data["pathogen_type"] = data["diagnosis"]["category"]
 
-            if yolo_result and (not data.get("scientific_name") or data["scientific_name"] == "N/A"):
-                data["scientific_name"] = yolo_result.get("scientific_name", "N/A")
+            # Đồng bộ scientific_name & category theo đúng nhãn bệnh dự đoán (tránh lệch Botrytis vs Calcium deficiency)
+            pname_l = str(primary_name or "").lower()
+            if "botrytis" in pname_l or "mốc xám" in pname_l or "gray mold" in pname_l:
+                data["scientific_name"] = "Botrytis cinerea"
+                data["pathogen_type"] = "Nấm/Vi khuẩn"
+                if isinstance(data.get("diagnosis"), dict):
+                    data["diagnosis"]["category"] = "Nấm/Vi khuẩn"
+            elif yolo_result and (not data.get("scientific_name") or data["scientific_name"] == "N/A"):
+                yolo_dname_l = str(yolo_result.get("disease_name") or "").lower()
+                if yolo_dname_l and (yolo_dname_l in pname_l or pname_l in yolo_dname_l):
+                    data["scientific_name"] = yolo_result.get("scientific_name", "N/A")
+
+            # Thống nhất ngưỡng tin cậy < 0.60 trả trạng thái không chắc chắn
+            conf_val = float(data.get("confidence") or 0.0)
+            if conf_val > 0 and conf_val < 0.60:
+                data["diagnosis_status"] = "uncertain"
+                data["inference_status"] = "low_confidence"
+                data["is_uncertain"] = True
             data["model_version"] = "Hybrid-v2.5 (Gemini Grounding + MobileNetV3-48cls)"
 
             if img_bgr is not None and len(norm_gemini_dets) > 0:

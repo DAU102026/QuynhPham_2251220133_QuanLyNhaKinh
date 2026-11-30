@@ -1608,8 +1608,34 @@ class YoloDiseaseDetector:
             # BƯỚC 1: Phân loại bộ phận chính và chạy Tier-1 Deep Learning Classifier
             organ = self.classify_plant_organ(img_bgr)
             classifier_res = self.classifier.classify(img_bgr)
-            # Khớp nối Tier-1 Deep Learning Classifier với phân tích thị giác
-            if classifier_res.get("available") and classifier_res.get("confidence", 0) >= 0.40:
+
+            # Nếu không tải được mô hình AI cục bộ (cả MobileNetV3-Small lẫn YOLO): không đoán bằng OpenCV
+            if not classifier_res.get("available") and self.model is None:
+                return {
+                    "available": False,
+                    "backend": "model_unavailable",
+                    "inference_status": "model_unavailable",
+                    "diagnosis_status": "uncertain",
+                    "is_uncertain": True,
+                    "plant_part_detected": organ,
+                    "disease_name": "Mô hình AI cục bộ chưa sẵn sàng",
+                    "scientific_name": "N/A",
+                    "pathogen_type": "Chưa xác định",
+                    "confidence": 0.0,
+                    "severity": "warning",
+                    "detected": False,
+                    "is_healthy": False,
+                    "detections": [],
+                    "bounding_boxes": [],
+                    "detections_count": 0,
+                    "tier1_top1": None,
+                    "tier1_top3": [],
+                    "annotated_image_base64": None,
+                    "visual_symptoms": "Mô hình AI cục bộ chưa sẵn sàng để chẩn đoán. Không sử dụng suy đoán thay thế."
+                }
+
+            # Khớp nối Tier-1 Deep Learning Classifier với phân tích thị giác (ngưỡng >= 0.60)
+            if classifier_res.get("available") and classifier_res.get("confidence", 0) >= 0.60:
                 pred_organ = classifier_res.get("predicted_organ")
                 if pred_organ in ("Quả/Trái", "Quả", "Trái") and organ != "Gốc/Rễ":
                     organ = "Quả/Trái"
@@ -1759,7 +1785,7 @@ class YoloDiseaseDetector:
                     (organ == "Gốc/Rễ" and "cu/" in tier1_top1.get("key", ""))
                 ) if tier1_top1 else False
 
-                if tier1_top1 and organ_matches_tier1 and (not top or tier1_top1.get("confidence", 0) > 0.35):
+                if tier1_top1 and organ_matches_tier1 and (not top or tier1_top1.get("confidence", 0) >= 0.60):
                     disease_title = tier1_top1["name"]
                     pathogen_type = tier1_top1["pathogen_type"]
                     meta = get_disease_metadata(tier1_top1["key"])

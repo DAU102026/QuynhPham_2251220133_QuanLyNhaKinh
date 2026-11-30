@@ -1047,7 +1047,7 @@ export default function ProductPage() {
                     value={form.cropCycle}
                     onChange={handleCropCycleChange}
                   >
-                    <option value="">-- Thu hoạch tự do (Không liên kết vụ) --</option>
+                    <option value="">-- Chọn vụ trồng liên kết --</option>
                     {cropCycles.map((c) => (
                       <option key={c._id || c.id} value={c._id || c.id}>
                         {c.cycleCode} - {c.name} {c.crop?.name ? `(${c.crop.name})` : ""}

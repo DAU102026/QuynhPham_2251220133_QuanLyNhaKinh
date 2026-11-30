@@ -53,7 +53,7 @@ export default function CustomerFooter() {
             <h4 className="cust-footer-heading">Thông Tin Nông Trại</h4>
             <div className="cust-footer-contact">
               <p>📍 <strong>Địa chỉ:</strong> Thôn Đa Quý, Xã Xuân Thọ, TP. Đà Lạt, Lâm Đồng</p>
-              <p>📞 <strong>Hotline đặt rau:</strong> <a href="tel:0988123456">0988 123 456</a></p>
+              <p>📞 <strong>Điện thoại liên hệ:</strong> <a href="tel:0988123456">0988 123 456</a></p>
               <p>✉️ <strong>Email:</strong> contact@greenhousefarm.vn</p>
               <p>⏰ <strong>Giờ mở cửa đón khách:</strong> 07:30 - 17:30 (Thứ 2 - Chủ Nhật)</p>
             </div>
