@@ -1,5 +1,8 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { SvgBarChart } from "./SvgCharts";
+import Pagination, { paginateItems } from "../common/Pagination";
+
+const HARVEST_TABLE_PAGE_SIZE = 10;
 
 export default function ProductReport({
   productReport = {},
@@ -12,6 +15,12 @@ export default function ProductReport({
     totalProductBatches = 0,
     harvestByCrop = [],
   } = productReport;
+
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [harvestByCrop.length]);
 
   return (
     <section className="report-section-card">
@@ -75,7 +84,7 @@ export default function ProductReport({
             <h3>Sản lượng thu hoạch theo loại cây (kg)</h3>
             <span className="sub-card-tag">Biểu đồ</span>
           </div>
-          <SvgBarChart data={harvestByCrop} valueUnit="kg" height={240} />
+          <SvgBarChart data={harvestByCrop} valueUnit="kg" height={240} visibleBars={8} />
         </div>
 
         <div className="report-sub-card">
@@ -98,7 +107,7 @@ export default function ProductReport({
                     <td colSpan={3}>Chưa có dữ liệu sản lượng thu hoạch</td>
                   </tr>
                 ) : (
-                  harvestByCrop.map((item, idx) => {
+                  paginateItems(harvestByCrop, currentPage, HARVEST_TABLE_PAGE_SIZE).map((item, idx) => {
                     const pct = totalHarvestedKg > 0 ? Math.round((item.yieldKg / totalHarvestedKg) * 1000) / 10 : 0;
                     return (
                       <tr key={idx}>
@@ -119,6 +128,13 @@ export default function ProductReport({
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={harvestByCrop.length}
+            pageSize={HARVEST_TABLE_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="loại cây"
+          />
         </div>
       </div>
     </section>

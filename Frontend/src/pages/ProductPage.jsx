@@ -113,7 +113,7 @@ export default function ProductPage() {
 
   // Pagination
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(8);
+  const [limit, setLimit] = useState(9);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
@@ -204,10 +204,10 @@ export default function ProductPage() {
 
       if (needMasterData) {
         requests.push(
-          api.get("/greenhouse?limit=100", { silent: true }),
-          api.get("/bed?limit=100", { silent: true }),
-          api.get("/crop?limit=100", { silent: true }),
-          api.get("/crop-cycle?limit=100", { silent: true })
+          api.get("/greenhouse?limit=1000", { silent: true }),
+          api.get("/bed?limit=1000", { silent: true }),
+          api.get("/crop?limit=1000", { silent: true }),
+          api.get("/crop-cycle?limit=1000", { silent: true })
         );
       }
 
@@ -852,7 +852,7 @@ export default function ProductPage() {
           <div className="cold-storage-text">
             <h4>Giám sát nhiệt độ Kho bảo quản lạnh (Cold Storage)</h4>
             <p>
-              Chuẩn nhiệt độ bảo quản VietGAP/GlobalGAP: <strong>8°C – 12°C</strong> • Cập nhật trực tiếp từ cảm biến IoT
+              Chuẩn nhiệt độ bảo quản VietGAP/GlobalGAP: <strong>8°C – 12°C</strong>
             </p>
           </div>
         </div>
@@ -883,7 +883,11 @@ export default function ProductPage() {
         <button
           type="button"
           className={`prod-tab-btn ${activeTab === "products" ? "active" : ""}`}
-          onClick={() => setActiveTab("products")}
+          onClick={() => {
+            setActiveTab("products");
+            setLimit(9);
+            setPage(1);
+          }}
         >
           📦 Danh mục Lô sản phẩm
           <span className="prod-tab-badge">{totalCount}</span>
@@ -892,7 +896,11 @@ export default function ProductPage() {
         <button
           type="button"
           className={`prod-tab-btn ${activeTab === "inventory" ? "active" : ""}`}
-          onClick={() => setActiveTab("inventory")}
+          onClick={() => {
+            setActiveTab("inventory");
+            setLimit(10);
+            setPage(1);
+          }}
         >
           🏬 Tồn kho thành phẩm
           {stats.lowStockCount > 0 && (
@@ -1825,7 +1833,8 @@ export default function ProductPage() {
                 setPage(1);
               }}
             >
-              <option value={8}>8 lô/trang (Chuẩn 2 hàng)</option>
+              <option value={9}>9 lô/trang</option>
+              <option value={10}>10 lô/trang</option>
               <option value={12}>12 lô/trang (Chuẩn 3 hàng)</option>
               <option value={16}>16 lô/trang (4 hàng)</option>
               <option value={24}>24 lô/trang</option>

@@ -7,6 +7,7 @@ import ProductQrModal from "../components/common/ProductQrModal";
 import useCascadingFilter, { getRefId } from "../hooks/useCascadingFilter";
 import CascadingFilterBar from "../components/common/CascadingFilterBar";
 import { QrCode, Search, ShieldCheck, ArrowRight, LayoutDashboard } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import "./TraceabilityPage.css";
 
 // Hàm trích xuất mã định danh sạch nếu người dùng quét hoặc dán cả URL
@@ -105,7 +106,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
     if (!token || token === "null" || token === "undefined") {
       // Khách vãng lai / người tiêu dùng ẩn danh: Tải danh sách sản phẩm công khai để hiển thị gợi ý tra cứu & bộ lọc
       try {
-        const publicRes = await api.get("/public/products?limit=50");
+        const publicRes = await api.get("/public/products?limit=1000");
         const pubProducts = publicRes.data?.data || [];
         setRecentProducts(pubProducts);
 
@@ -143,10 +144,10 @@ export default function TraceabilityPage({ isWorkspace = false }) {
     }
     try {
       const [prodRes, ghRes, cycleRes, cropRes] = await Promise.all([
-        api.get("/product?limit=50"),
-        api.get("/greenhouse?limit=100"),
-        api.get("/crop-cycle?limit=100"),
-        api.get("/crop?limit=100"),
+        api.get("/product?limit=1000"),
+        api.get("/greenhouse?limit=1000"),
+        api.get("/crop-cycle?limit=1000"),
+        api.get("/crop?limit=1000"),
       ]);
       setRecentProducts(prodRes.data?.data || []);
       setGreenhouses(ghRes.data?.data || []);
@@ -327,54 +328,120 @@ export default function TraceabilityPage({ isWorkspace = false }) {
           </button>
         </form>
 
-        {/* ── BỘ LỌC PHÂN CẤP CHUỖI CUNG ỨNG & GỢI Ý LÔ HÀNG ── */}
-        <div style={{ marginTop: "1rem" }}>
-          <CascadingFilterBar
-            filters={cascadeFilters}
-            options={{
-              greenhouses,
-              cropCycles,
-              crops,
-            }}
-            cascadeState={cascadeState}
-            showGreenhouse={true}
-            showCropCycle={true}
-            showCrop={true}
-          />
-        </div>
-
-        {/* Recent Lot Suggestions filtered by cascading filter */}
-        <div className="trace-recent-chips" style={{ marginTop: "0.5rem" }}>
-          <span style={{ fontSize: "12.5px", color: "#64748b", fontWeight: 600 }}>
-            🌾 Lô nông sản khả dụng ({filteredProducts.length}):
-          </span>
-          {filteredProducts.slice(0, 12).map((p) => (
-            <button
-              key={p._id}
-              type="button"
-              className="trace-chip"
-              onClick={() => {
-                const targetCode = p.batchCode || p._id;
-                setCode(targetCode);
-                handleSearch(targetCode);
+        {/* ── BỘ LỌC PHÂN CẤP CHUỖI CUNG ỨNG (CHỈ HIỆN Ở WORKSPACE ADMIN) ── */}
+        {isWorkspaceMode && (
+          <div style={{ marginTop: "1rem" }}>
+            <CascadingFilterBar
+              filters={cascadeFilters}
+              options={{
+                greenhouses,
+                cropCycles,
+                crops,
               }}
-              title={`Bấm để truy xuất nhanh mã: ${p.batchCode || p._id}`}
-            >
-              🌱 {p.batchCode || p.name} {p.name && p.batchCode ? `(${p.name})` : ""}
-            </button>
-          ))}
-          {filteredProducts.length === 0 && (
-            <span style={{ fontSize: "12px", color: "#94a3b8", fontStyle: "italic" }}>
-              Không có lô nông sản nào khớp với phân cấp đã chọn.
-            </span>
-          )}
-        </div>
+              cascadeState={cascadeState}
+              showGreenhouse={true}
+              showCropCycle={true}
+              showCrop={true}
+            />
+          </div>
+        )}
       </div>
 
       {error && <div className="toast-message toast-error">⚠️ {error}</div>}
 
-      {/* ── 3. EXECUTIVE KPI CARDS KHI CÓ DỮ LIỆU ── */}
+      {/* ── 2B. DANH SÁCH SẢN PHẨM & MÃ QR CÔNG KHAI (20 SẢN PHẨM) ── */}
+      {!traceData && filteredProducts.length > 0 && (
+        <section id="qr-gallery" className="trace-qr-gallery">
+          <div className="trace-qr-gallery-header">
+            <div>
+              <h2 className="trace-qr-gallery-title">
+                📦 Danh Sách Sản Phẩm &amp; Mã QR Truy Xuất
+              </h2>
+              <p className="trace-qr-gallery-sub">
+                Quét trực tiếp mã QR bằng camera điện thoại hoặc bấm vào từng sản phẩm để đối soát tính toàn vẹn trên mạng Ethereum Sepolia.
+              </p>
+            </div>
+          </div>
+
+          <div className="trace-qr-grid">
+            {filteredProducts.map((p) => {
+              const targetCode = p.batchCode || p._id;
+              const traceUrl = `${window.location.origin}/trace/${encodeURIComponent(targetCode)}`;
+              const isOnChain = Boolean(p?.blockchain?.isVerified || p?.blockchain?.txStatus === "CONFIRMED");
+              return (
+                <article key={p._id} className="trace-qr-card">
+                  <div className="trace-qr-thumb-wrap">
+                    <img
+                      src={p.image || "https://images.unsplash.com/photo-1546470427-0d4db154ceb7?auto=format&fit=crop&w=800&q=80"}
+                      alt={p.name || targetCode}
+                      className="trace-qr-thumb"
+                      loading="lazy"
+                    />
+                    <span className={`trace-qr-badge ${isOnChain ? "verified" : "offchain"}`}>
+                      {isOnChain ? "🛡️ Sepolia Verified" : "⏳ Off-chain"}
+                    </span>
+                  </div>
+
+                  <div className="trace-qr-body">
+                    <span className="trace-qr-code-pill">{p.batchCode || "BATCH"}</span>
+                    <h3 className="trace-qr-name" title={p.name}>
+                      {p.name}
+                    </h3>
+
+                    <div className="trace-qr-box-row">
+                      <div className="trace-qr-svg-box" title={`QR: ${traceUrl}`}>
+                        <QRCodeSVG value={traceUrl} size={84} level="M" includeMargin={false} />
+                      </div>
+                      <div className="trace-qr-meta">
+                        <span>Sản lượng: <strong>{p.totalQuantity || 0} {p.unit || "kg"}</strong></span>
+                        <span>Nguồn: {p.seedOrigin || "Chuẩn F1"}</span>
+                        <button
+                          type="button"
+                          className="trace-qr-btn"
+                          onClick={() => {
+                            setCode(targetCode);
+                            handleSearch(targetCode);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                        >
+                          <Search size={14} />
+                          <span>Tra cứu &amp; Xác minh</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {traceData && (
+        <div style={{ display: "flex", justifyContent: "flex-start" }}>
+          <button
+            type="button"
+            className="trace-search-btn-secondary"
+            style={{ height: "38px", fontSize: "13px", padding: "0 14px" }}
+            onClick={() => {
+              setTraceData(null);
+              setCode("");
+              setError("");
+            }}
+          >
+            ← Xem danh sách tất cả sản phẩm &amp; Mã QR ({filteredProducts.length})
+          </button>
+        </div>
+      )}
+
+      {/* ── 3. EXECUTIVE KPI CARDS KHI CÓ DỮ LIỆU ── */}
+      {traceData && (() => {
+        const kpiRawStatus = String(blockchainProof?.verificationStatus || blockchainProof?.status || "").toLowerCase();
+        const kpiIsVerified = Boolean(blockchainProof?.isValid || kpiRawStatus === "valid" || kpiRawStatus === "verified");
+        const kpiIsInvalid = kpiRawStatus === "invalid" || kpiRawStatus === "tampered";
+        const kpiIsNotReg = kpiRawStatus === "not_registered";
+        const kpiIsUnavail = !kpiIsVerified && !kpiIsInvalid && !kpiIsNotReg;
+        return (
         <div className="trace-kpi-grid">
           <div className="trace-kpi-card">
             <div className="trace-kpi-icon emerald">🛡️</div>
@@ -382,28 +449,27 @@ export default function TraceabilityPage({ isWorkspace = false }) {
               <span
                 className="trace-kpi-value"
                 style={{
-                  color:
-                    blockchainProof?.status === "invalid"
-                      ? "#e11d48"
-                      : blockchainProof?.status === "not_registered" || blockchainProof?.status === "verification_unavailable"
-                      ? "#d97706"
-                      : undefined
+                  color: kpiIsInvalid
+                    ? "#e11d48"
+                    : kpiIsNotReg || kpiIsUnavail
+                    ? "#d97706"
+                    : undefined
                 }}
               >
-                {blockchainProof?.isValid || blockchainProof?.status === "valid"
-                  ? "Nguyên bản (Verified)"
-                  : blockchainProof?.status === "invalid"
-                  ? "🚨 Sai lệch dữ liệu"
-                  : blockchainProof?.status === "not_registered"
+                {kpiIsVerified
+                  ? "Nguyên bản (VERIFIED)"
+                  : kpiIsInvalid
+                  ? "🚨 Sai lệch dữ liệu (TAMPERED)"
+                  : kpiIsNotReg
                   ? "⏳ Chưa ghi on-chain"
                   : "⚠️ Chưa thể xác minh"}
               </span>
               <span className="trace-kpi-sub">
-                {blockchainProof?.status === "invalid"
+                {kpiIsInvalid
                   ? "Bị chỉnh sửa sau niêm phong"
-                  : blockchainProof?.status === "not_registered"
-                  ? "Lô mới tạo off-chain (UNCOMMITTED)"
-                  : blockchainProof?.status === "verification_unavailable"
+                  : kpiIsNotReg
+                  ? "Lô chưa gọi registerBatch lên Sepolia"
+                  : kpiIsUnavail
                   ? "Chưa kết nối được Sepolia RPC/Contract"
                   : "SHA-256 On-Chain Immutability Check"}
               </span>
@@ -437,7 +503,8 @@ export default function TraceabilityPage({ isWorkspace = false }) {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ── 4. KẾT QUẢ PHẢ HỆ TRUY XUẤT ── */}
       {traceData && (
@@ -477,21 +544,28 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                 </div>
               </div>
 
-              <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
                 {lot && (
                   <button
                     type="button"
-                    className="crop-btn-primary"
+                    className="trace-search-btn-primary"
                     onClick={() => setShowQrModal(true)}
                   >
-                    🏷️ Xem & In Tem QR
+                    <QrCode size={17} strokeWidth={2.2} />
+                    <span>Xem &amp; In Tem QR</span>
                   </button>
                 )}
                 {lot?.image && (
                   <img
                     src={lot.image}
                     alt={lot.name}
-                    style={{ width: "80px", height: "80px", borderRadius: "12px", objectFit: "cover" }}
+                    style={{
+                      width: "80px",
+                      height: "80px",
+                      borderRadius: "12px",
+                      objectFit: "cover",
+                      border: "1px solid #e2e8f0",
+                    }}
                   />
                 )}
               </div>
@@ -500,17 +574,18 @@ export default function TraceabilityPage({ isWorkspace = false }) {
 
           {/* Cryptographic Blockchain Badge */}
           {(() => {
-            const bcStatus = String(blockchainProof?.status || "").toLowerCase();
-            const isInvalid = bcStatus === "invalid";
-            const isVerified = Boolean(blockchainProof?.isValid || bcStatus === "valid");
+            const bcStatus = String(blockchainProof?.verificationStatus || blockchainProof?.status || "").toLowerCase();
+            const isInvalid = bcStatus === "invalid" || bcStatus === "tampered";
+            const isVerified = Boolean(blockchainProof?.isValid || bcStatus === "valid" || bcStatus === "verified");
             const isNotRegistered = bcStatus === "not_registered";
-            const isUnavailOrPending = !isInvalid && !isVerified;
+            const isUnavailOrPending = !isInvalid && !isVerified && !isNotRegistered;
+            const isWarnBanner = isNotRegistered || isUnavailOrPending;
             return (
               <div
                 className="trace-blockchain-badge-card"
                 style={{
-                  borderColor: isInvalid ? "#ef4444" : isUnavailOrPending ? "#f59e0b" : undefined,
-                  backgroundColor: isInvalid ? "#fef2f2" : isUnavailOrPending ? "#fffbeb" : undefined
+                  borderColor: isInvalid ? "#ef4444" : isWarnBanner ? "#f59e0b" : undefined,
+                  backgroundColor: isInvalid ? "#fef2f2" : isWarnBanner ? "#fffbeb" : undefined
                 }}
               >
                 <div>
@@ -518,7 +593,7 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                     style={{
                       fontSize: "16px",
                       fontWeight: 800,
-                      color: isInvalid ? "#991b1b" : isUnavailOrPending ? "#b45309" : "#065f46",
+                      color: isInvalid ? "#991b1b" : isWarnBanner ? "#b45309" : "#065f46",
                       margin: "0 0 4px 0"
                     }}
                   >
@@ -534,33 +609,59 @@ export default function TraceabilityPage({ isWorkspace = false }) {
                     style={{
                       margin: 0,
                       fontSize: "13px",
-                      color: isInvalid ? "#b91c1c" : isUnavailOrPending ? "#92400e" : "#047857"
+                      color: isInvalid ? "#b91c1c" : isWarnBanner ? "#92400e" : "#047857"
                     }}
                   >
                     {isInvalid
                       ? "Mã băm SHA-256 tính từ sản lượng/thông tin thực tế KHÔNG TRÙNG KHỚP với mã niêm phong trên Sổ cái Blockchain!"
                       : isNotRegistered
-                      ? "Lô nông sản đang ở trạng thái off-chain (chưa phát tán giao dịch lên mạng Ethereum Sepolia)."
+                      ? "Lô nông sản đang ở trạng thái off-chain (chưa gọi registerBatch lên mạng Ethereum Sepolia)."
                       : isUnavailOrPending
                       ? "Không đọc được dữ liệu xác minh từ Ethereum Sepolia RPC/Smart Contract tại thời điểm tra cứu."
                       : "Dữ liệu được bảo vệ bằng hàm băm mật mã học SHA-256 đối chiếu với Sổ cái phân tán"}
                   </p>
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                   <span
                     className="trace-hash-pill"
                     style={
                       isInvalid
                         ? { background: "#fee2e2", borderColor: "#f87171", color: "#991b1b" }
-                        : isUnavailOrPending
+                        : isWarnBanner
                         ? { background: "#fef3c7", borderColor: "#f59e0b", color: "#92400e" }
                         : {}
                     }
-                    onClick={() => handleCopyHash(blockchainProof?.onChainHash || lot?.blockchain?.dataHash)}
+                    onClick={() => handleCopyHash(blockchainProof?.onChainHash || blockchainProof?.currentHash || lot?.blockchain?.dataHash)}
+                    title="Bấm để sao chép Data Hash (SHA-256)"
                   >
-                    {copiedHash ? "✓ Đã sao chép" : `HASH: ${(blockchainProof?.onChainHash || lot?.blockchain?.dataHash || "0x4532ca08").slice(0, 16)}...`}
+                    {copiedHash ? "✓ Đã sao chép" : `HASH: ${(blockchainProof?.onChainHash || blockchainProof?.currentHash || lot?.blockchain?.dataHash || "0x4532ca08").slice(0, 14)}...`}
                   </span>
+
+                  {(blockchainProof?.txHash || lot?.blockchain?.txHash) && (() => {
+                    const tx = blockchainProof?.txHash || lot?.blockchain?.txHash;
+                    return (
+                      <>
+                        <span
+                          className="trace-hash-pill"
+                          onClick={() => handleCopyHash(tx)}
+                          title={`Bấm để sao chép TxHash Sepolia: ${tx}`}
+                        >
+                          {`TX: ${tx.slice(0, 12)}...`}
+                        </span>
+                        <a
+                          href={`https://sepolia.etherscan.io/tx/${tx}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="trace-hash-pill"
+                          style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                          title="Mở giao dịch trực tiếp trên Sepolia Etherscan"
+                        >
+                          🔗 Xem trên Sepolia
+                        </a>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             );

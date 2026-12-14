@@ -232,13 +232,13 @@ export default function CarePage() {
   const loadData = async (isInitial = false) => {
     try {
       const [careRes, pestRes, bedRes, cycleRes, cropRes, ghRes, userRes] = await Promise.all([
-        api.get("/care-task?limit=300", { silent: !isInitial }),
-        api.get("/pest?limit=200", { silent: !isInitial }),
-        api.get("/bed?limit=100", { silent: !isInitial }),
-        api.get("/crop-cycle?limit=100", { silent: !isInitial }),
-        api.get("/crop?limit=100", { silent: !isInitial }),
-        api.get("/greenhouse?limit=100", { silent: !isInitial }),
-        api.get("/user?role=staff&limit=100", { silent: !isInitial }).catch(() => ({ data: { data: [] } })),
+        api.get("/care-task?limit=1000", { silent: !isInitial }),
+        api.get("/pest?limit=1000", { silent: !isInitial }),
+        api.get("/bed?limit=1000", { silent: !isInitial }),
+        api.get("/crop-cycle?limit=1000", { silent: !isInitial }),
+        api.get("/crop?limit=1000", { silent: !isInitial }),
+        api.get("/greenhouse?limit=1000", { silent: !isInitial }),
+        api.get("/user?role=staff&limit=1000", { silent: !isInitial }).catch(() => ({ data: { data: [] } })),
       ]);
       setCareTasks(careRes.data?.data || []);
       setPests(pestRes.data?.data || []);

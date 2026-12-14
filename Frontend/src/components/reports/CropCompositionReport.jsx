@@ -31,7 +31,7 @@ export default function CropCompositionReport({
             <h3>Số lượng vụ mùa theo loại cây</h3>
             <span className="sub-card-tag">Đơn vị: vụ</span>
           </div>
-          <SvgBarChart data={cropComposition} valueUnit="vụ" height={220} />
+          <SvgBarChart data={cropComposition} valueUnit="vụ" height={220} visibleBars={10} />
         </div>
 
         {/* CỘT PHẢI: CHỈ SỐ HẠT GIỐNG ĐÃ SỬ DỤNG VÀ TRONG KHO */}

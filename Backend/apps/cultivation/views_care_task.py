@@ -245,7 +245,7 @@ def care_task_list(request):
         today_vn = get_vietnam_today()
         status_filter = query.get('status', 'all').lower()
         page = max(1, int(query.get('page', 1)))
-        limit = max(1, min(100, int(query.get('limit', 20))))
+        limit = max(1, min(1000, int(query.get('limit', 20))))
         offset = (page - 1) * limit
 
         # Tối ưu hóa truy vấn: Nếu lọc các trạng thái tĩnh, đẩy xuống MongoDB lọc trực tiếp

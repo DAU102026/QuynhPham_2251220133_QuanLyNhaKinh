@@ -1,7 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { SvgDonutChart } from "./SvgCharts";
 import CropCycleDetailModal from "./CropCycleDetailModal";
+import Pagination, { paginateItems } from "../common/Pagination";
 import { removeVietnameseTones } from "../../services/reportService";
+
+const CYCLES_PAGE_SIZE = 10;
 
 export default function CropCycleReport({
   statusDistribution = [],
@@ -10,6 +13,11 @@ export default function CropCycleReport({
   const [selectedCycle, setSelectedCycle] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [cyclesList.length]);
 
   const normalizedSearch = removeVietnameseTones(searchTerm);
 
@@ -65,13 +73,19 @@ export default function CropCycleReport({
                 className="table-search-input"
                 placeholder="Tìm tên vụ, cây trồng, nhà kính..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
               />
             </div>
             <select
               className="table-filter-select"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setCurrentPage(1);
+              }}
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="ACTIVE">Đang trồng</option>
@@ -103,7 +117,7 @@ export default function CropCycleReport({
                     </td>
                   </tr>
                 ) : (
-                  filteredList.map((cycle) => (
+                  paginateItems(filteredList, currentPage, CYCLES_PAGE_SIZE).map((cycle) => (
                     <tr
                       key={cycle.id}
                       className="clickable-row"
@@ -130,6 +144,13 @@ export default function CropCycleReport({
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredList.length}
+            pageSize={CYCLES_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="vụ trồng"
+          />
           <div className="table-footer-note">
             <span>💡 Mẹo: Bấm vào bất kỳ dòng nào trong bảng để xem bảng thông số chi tiết của vụ trồng.</span>
           </div>

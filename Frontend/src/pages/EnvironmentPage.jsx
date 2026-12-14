@@ -6,6 +6,7 @@ import BedQuickSearch from "./BedQuickSearch";
 import useCascadingFilter from "../hooks/useCascadingFilter";
 import CascadingFilterBar from "../components/common/CascadingFilterBar";
 import LoadingButton from "../components/common/LoadingButton";
+import Pagination from "../components/common/Pagination";
 import "./EnvironmentPage.css";
 
 const getArrayData = (response) =>
@@ -57,7 +58,7 @@ export default function EnvironmentPage() {
 
   const loadGreenhouses = async () => {
     try {
-      const response = await api.get("/greenhouse");
+      const response = await api.get("/greenhouse?limit=1000");
       setGreenhouses(getArrayData(response));
     } catch (err) {
       console.error("Lỗi khi tải danh sách nhà kính:", err);
@@ -66,7 +67,7 @@ export default function EnvironmentPage() {
 
   const loadBeds = async () => {
     try {
-      const response = await api.get("/bed?limit=100");
+      const response = await api.get("/bed?limit=1000");
       setBeds(getArrayData(response));
     } catch (err) {
       if (err.response?.status !== 404) {
@@ -114,9 +115,10 @@ export default function EnvironmentPage() {
 
       const historyParams = new URLSearchParams(filterParams);
       historyParams.append("page", requestedPage);
-      historyParams.append("limit", "5");
+      historyParams.append("limit", "10");
 
       const alertParams = new URLSearchParams(filterParams);
+      alertParams.append("status", "active");
       alertParams.append("page", alertPage);
       alertParams.append("limit", "5");
       if (alertMetric) alertParams.append("metric", alertMetric);
@@ -456,33 +458,7 @@ export default function EnvironmentPage() {
         }
       />
 
-      {/* Scope Indicator Banner */}
-      <div
-        style={{
-          margin: "-0.5rem 0 1.25rem 0",
-          padding: "0.6rem 1.15rem",
-          background: "#f0fdf4",
-          border: "1px solid #bbf7d0",
-          borderRadius: "10px",
-          fontSize: "0.88rem",
-          color: "#166534",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: "0.5rem",
-        }}
-      >
-        <span>
-          📡 Phạm vi số đo vi khí hậu đang hiển thị: <strong>{averageScope}</strong>
-          {selectedBed && latestBedReading && !latestSensor?.isFallback ? " (Đã kết nối cảm biến chuyên sâu luống đất)" : ""}
-          {latestSensor?.isFallback ? " (Đang kế thừa vi khí hậu nhà kính bao quanh)" : ""}
-        </span>
-        <span style={{ fontSize: "0.8rem", color: "#15803d" }}>
-          ● Tự động cập nhật thời gian thực qua IoT WebSockets
-        </span>
-      </div>
-
+      
       {/* ── 4. SENSOR METRIC DIAL CARDS ── */}
       <div className={`env-dials-grid ${highlightPulse ? "highlight-pulse" : ""}`} ref={dialsRef}>
         {/* Nhiệt độ */}
@@ -714,10 +690,10 @@ export default function EnvironmentPage() {
         <div className="env-panel-card">
           <div className="env-panel-header">
             <h3 className="env-panel-title">
-              <span>🚨</span> Cảnh báo vi khí hậu ({activeAlerts.length})
+              <span>🚨</span> Cảnh báo vi khí hậu
             </h3>
-            <span className={`crop-status-pill ${activeAlerts.length ? "CANCELLED" : "ACTIVE"}`}>
-              {activeAlerts.length ? `${activeAlerts.length} cần xử lý` : "An toàn"}
+            <span className={`crop-status-pill ${alertTotal ? "CANCELLED" : "ACTIVE"}`}>
+              {alertTotal ? `${alertTotal} cần xử lý` : "An toàn"}
             </span>
           </div>
 
@@ -755,18 +731,28 @@ export default function EnvironmentPage() {
               </div>
             )}
           </div>
+
+          {alertTotal > 0 && (
+            <Pagination
+              currentPage={alertPage}
+              totalItems={alertTotal}
+              pageSize={5}
+              onPageChange={setAlertPage}
+              itemLabel="cảnh báo"
+            />
+          )}
         </div>
 
         {/* Sensor History */}
         <div className="env-panel-card">
           <div className="env-panel-header">
             <h3 className="env-panel-title">
-              <span>📜</span> Lịch sử đo gần đây ({historyTotal})
+              <span>📜</span> Lịch sử đo gần đây
             </h3>
           </div>
 
-          <div className="care-table-responsive">
-            <table className="care-table">
+          <div className="env-table-responsive">
+            <table className="env-table">
               <thead>
                 <tr>
                   <th>Thời gian</th>
@@ -774,13 +760,14 @@ export default function EnvironmentPage() {
                   <th>Độ ẩm khí</th>
                   <th>Độ ẩm đất</th>
                   <th>Ánh sáng</th>
+                  <th>CO₂</th>
                 </tr>
               </thead>
               <tbody>
                 {sensorHistory.map((s) => (
                   <tr key={s._id}>
                     <td>
-                      <span style={{ fontSize: "12px", color: "#64748b" }}>
+                      <span className="env-table-time">
                         {new Date(s.recordedAt).toLocaleTimeString("vi-VN", {
                           hour: "2-digit",
                           minute: "2-digit",
@@ -793,12 +780,13 @@ export default function EnvironmentPage() {
                     <td>{s.humidity}%</td>
                     <td>{s.soilMoisture}%</td>
                     <td>{s.light ? `${Number(s.light).toLocaleString()} lux` : "--"}</td>
+                    <td>{s.co2 ? `${Number(s.co2).toLocaleString()} ppm` : "--"}</td>
                   </tr>
                 ))}
 
                 {sensorHistory.length === 0 && (
                   <tr>
-                    <td colSpan="5" style={{ textAlign: "center", padding: "24px", color: "#94a3b8" }}>
+                    <td colSpan="6" className="env-table-empty">
                       Chưa có lịch sử đo nào.
                     </td>
                   </tr>
@@ -806,6 +794,16 @@ export default function EnvironmentPage() {
               </tbody>
             </table>
           </div>
+
+          {historyTotal > 0 && (
+            <Pagination
+              currentPage={historyPage}
+              totalItems={historyTotal}
+              pageSize={10}
+              onPageChange={setHistoryPage}
+              itemLabel="bản ghi đo"
+            />
+          )}
         </div>
       </div>
     </div>

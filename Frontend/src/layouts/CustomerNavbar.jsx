@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { User, KeyRound, LayoutDashboard, LogOut, ArrowRight } from "lucide-react";
+import { User, KeyRound, LayoutDashboard, LogOut, ArrowRight, QrCode } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import usePermission from "../hooks/usePermission";
 import "./CustomerLayout.css";
@@ -59,7 +59,10 @@ export default function CustomerNavbar() {
             Giới Thiệu
           </NavLink>
           <NavLink to="/traceability" className={({ isActive }) => `cust-nav-link ${isActive ? "active" : ""}`}>
-            Truy Xuất QR
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+              <QrCode size={15} strokeWidth={2.2} />
+              <span>Sản Phẩm &amp; Mã QR</span>
+            </span>
           </NavLink>
           <NavLink to="/contact" className={({ isActive }) => `cust-nav-link ${isActive ? "active" : ""}`}>
             Liên Hệ

@@ -71,7 +71,9 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
     if raw_dets is None:
         raw_dets = data.get("bounding_boxes", [])
 
-    if diag_status == "uncertain":
+    if diag_status == "invalid_image":
+        health_status = "Ảnh không hợp lệ (Không phải cây trồng)"
+    elif diag_status == "uncertain":
         health_status = "Chưa xác định rõ (Cần ảnh rõ nét hơn)"
     elif raw_status and "khỏe" in str(raw_status).lower() and not detected:
         health_status = "Khỏe mạnh"
@@ -88,7 +90,9 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
     if detected and raw_primary and "khỏe" in str(raw_primary).lower():
         raw_primary = None
 
-    if health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
+    if diag_status == "invalid_image":
+        primary_issue = data.get("disease_name") or raw_primary or "Không phải ảnh cây trồng"
+    elif health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
         primary_issue = data.get("disease_name") or "Chưa xác định rõ sâu bệnh (Cần ảnh rõ nét hơn)"
     elif health_status == "Khỏe mạnh":
         primary_issue = "Cây trồng phát triển khỏe mạnh"
@@ -100,7 +104,9 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
         )
     
     raw_category = raw_diag.get("category") or data.get("pathogen_type") or ""
-    if health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
+    if diag_status == "invalid_image":
+        category = "Không phải cây trồng"
+    elif health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
         category = "Chưa xác định - Cần theo dõi thêm"
     elif health_status == "Khỏe mạnh":
         category = "Sinh trưởng bình thường"
@@ -132,7 +138,11 @@ def build_comprehensive_pathology_dict(data: dict, default_crop: str = "", defau
 
     possible_causes = raw_diag.get("possible_causes", [])
     if not possible_causes:
-        if health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
+        if diag_status == "invalid_image":
+            possible_causes = [
+                "Hình ảnh tải lên không chứa mẫu cây trồng, lá hoặc nông sản hợp lệ để phân tích bệnh học"
+            ]
+        elif health_status == "Chưa xác định rõ (Cần ảnh rõ nét hơn)":
             possible_causes = [
                 "Hình ảnh chưa đủ sắc nét hoặc góc chụp chưa bao quát rõ tổn thương bệnh học",
                 "Cần vệ sinh bề mặt lá/quả và chụp lại dưới ánh sáng ban ngày rõ nét"
@@ -1140,8 +1150,15 @@ THÔNG TIN ĐẦU VÀO:
 - Triệu chứng hiện trường: {symptoms or 'Quan sát trực tiếp trên ảnh'}
 {t1_hints}
 
+QUY TẮC TIÊN QUYẾT (BẮT BUỘC KIỂM TRA TRƯỚC KHI CHẨN ĐOÁN):
+0A. NẾU ẢNH KHÔNG PHẢI CÂY TRỒNG / NÔNG SẢN (ví dụ: ảnh chụp màn hình, giao diện web/app, người, đồ vật...):
+   - Trả về detections: [], host_plant.name: "Không xác định", host_plant.part_analyzed: "Không có", health_status: "Không phải ảnh cây trồng", diagnosis.primary_issue: "Không tìm thấy mẫu thực vật trong ảnh".
+0B. NẾU CÂY / LÁ / QUẢ TRONG ẢNH HOÀN TOÀN KHỎE MẠNH (vỏ/lá tươi bóng, màu sắc tự nhiên, KHÔNG có vết thối đen, đốm nấm hay lỗ sâu đục rõ ràng):
+   - TUYỆT ĐỐI KHÔNG bị ảnh hưởng bởi gợi ý Tier 1 (MobileNetV3 rất dễ nhận nhầm quả cà chua đỏ chín bóng thành Thối đít quả hoặc Rỉ trắng).
+   - BẮT BUỘC trả về detections: [], health_status: "Khỏe mạnh", diagnosis.primary_issue: "Cây Trồng Khỏe Mạnh", diagnosis.category: "Không có".
+
 QUY TẮC NHẬN DIỆN & BOUNDING BOX (box_2d):
-1. BẮT BUỘC phát hiện ĐẦY ĐỦ TỪNG quả hoặc lá bị bệnh/sâu hại riêng biệt trong ảnh (không bỏ sót bất kỳ tổn thương nào):
+1. CHỈ KHI thực sự quan sát thấy tổn thương bệnh lý/sâu hại rõ ràng trên ảnh, mới phát hiện TỪNG quả hoặc lá bị bệnh/sâu hại riêng biệt:
    - Lá có đốm trắng / mảng mốc phấn trắng: khoanh box_2d ôm vùng bệnh, chan_doan: "Bệnh phấn trắng (Powdery Mildew)", bo_phan: "Lá", label_en: "powdery_mildew_leaf"
    - Lá có nốt sần trắng / đốm trắng rỉ: khoanh box_2d, chan_doan: "Bệnh rỉ trắng / Đốm trắng", bo_phan: "Lá", label_en: "white_rust_leaf"
    - Lá có đốm tròn đồng tâm / đốm nâu / đốm mắt cua / cháy lá: khoanh box_2d, chan_doan: "Bệnh đốm vòng / Đốm lá", bo_phan: "Lá", label_en: "leaf_spot"
@@ -1206,8 +1223,42 @@ QUY TẮC NHẬN DIỆN & BOUNDING BOX (box_2d):
                 obs.append(data["summary_message"])
             data["detailed_observations"] = obs or ["Quan sát trực tiếp mẫu cây trồng."]
 
-        # 4. Bảo toàn và hợp nhất kết quả chẩn đoán đa vùng (Gemini Vision Grounding & YOLOv8)
-        organ_detected = data.get("plant_part") or (data.get("host_plant", {}).get("part_analyzed") if isinstance(data.get("host_plant"), dict) else None) or predicted_organ
+        # 4. Bảo toàn và hợp nhất kết quả chẩn đoán đa vùng (Gemini Vision Grounding & MobileNetV3)
+        hp_dict = data.get("host_plant") if isinstance(data.get("host_plant"), dict) else {}
+        diag_dict = data.get("diagnosis") if isinstance(data.get("diagnosis"), dict) else {}
+        organ_detected = data.get("plant_part") or hp_dict.get("part_analyzed") or predicted_organ
+
+        hp_name_l = str(hp_dict.get("name") or hp_dict.get("crop_name") or data.get("plant_species") or "").strip().lower()
+        hp_part_l = str(hp_dict.get("part_analyzed") or data.get("plant_part") or "").strip().lower()
+        diag_issue_l = str(diag_dict.get("primary_issue") or data.get("disease_name") or "").strip().lower()
+        health_str_l = str(data.get("health_status") or "").strip().lower()
+        summary_str_l = str(data.get("summary_message") or data.get("summary") or "").strip().lower()
+        invalid_tokens = ("none", "n/a", "unknown", "không xác định", "không có", "không rõ", "")
+
+        is_non_plant = (
+            "not a plant" in diag_issue_l
+            or "không tìm thấy mẫu thực vật" in diag_issue_l
+            or "không phải ảnh cây" in diag_issue_l
+            or "không phải thực vật" in diag_issue_l
+            or "không phải ảnh cây" in health_str_l
+            or "không phải là hình ảnh thực vật" in summary_str_l
+            or "thay vì ảnh cây trồng" in summary_str_l
+            or "không chứa cây trồng" in summary_str_l
+            or "không thể tiến hành phân tích bệnh học" in summary_str_l
+            or "không thể tiến hành chẩn đoán bệnh học" in summary_str_l
+            or (hp_name_l in invalid_tokens and hp_part_l in invalid_tokens)
+        )
+
+        is_healthy_verdict = (
+            bool(data.get("is_healthy", False))
+            or "khỏe" in health_str_l
+            or "healthy" in health_str_l
+            or "khỏe" in diag_issue_l
+            or "healthy" in diag_issue_l
+            or str(data.get("severity") or "").strip().lower() in ("healthy", "none", "normal")
+            or "hoàn toàn không có dấu hiệu" in summary_str_l
+            or "không có dấu hiệu nhiễm" in summary_str_l
+        )
 
         gemini_detections = data.get("detections") or []
         if not gemini_detections and data.get("bounding_boxes"):
@@ -1221,7 +1272,47 @@ QUY TẮC NHẬN DIỆN & BOUNDING BOX (box_2d):
                 elif isinstance(item, (list, tuple)) and len(item) == 4:
                     valid_gemini_detections.append({"box_2d": list(item)})
 
-        if valid_gemini_detections:
+        if is_non_plant:
+            # Ảnh không hợp lệ (không phải thực vật/cây trồng): chặn MobileNetV3/YOLO ghi đè khoanh vùng giả
+            data["detected"] = False
+            data["is_healthy"] = False
+            data["detections"] = []
+            data["bounding_boxes"] = []
+            data["detections_count"] = 0
+            data["annotated_image"] = None
+            data["scientific_name"] = "N/A"
+            data["pathogen_type"] = "Không phải cây trồng"
+            data["severity"] = "none"
+            data["diagnosis_status"] = "invalid_image"
+            data["health_status"] = "Ảnh không hợp lệ (Không phải cây trồng)"
+            data["disease_name"] = diag_dict.get("primary_issue") or data.get("disease_name") or "Không phải ảnh cây trồng"
+            data["diagnosis_name"] = data["disease_name"]
+            data["primary_disease"] = data["disease_name"]
+            if isinstance(data.get("diagnosis"), dict):
+                data["diagnosis"]["primary_issue"] = data["disease_name"]
+                data["diagnosis"]["category"] = "Không phải cây trồng"
+            data["model_version"] = "Hybrid-v2.5 (Gemini Vision Guard + MobileNetV3-48cls)"
+        elif is_healthy_verdict and not valid_gemini_detections:
+            # Gemini xác nhận cây/quả khỏe mạnh: không rơi xuống Tier 1 để tránh khoanh vùng bệnh giả
+            data["detected"] = False
+            data["is_healthy"] = True
+            data["detections"] = []
+            data["bounding_boxes"] = []
+            data["detections_count"] = 0
+            data["annotated_image"] = None
+            data["severity"] = "none"
+            data["scientific_name"] = "N/A"
+            data["pathogen_type"] = "Không có"
+            data["diagnosis_status"] = "confirmed"
+            data["health_status"] = "Khỏe mạnh"
+            data["disease_name"] = "Cây Trồng Khỏe Mạnh"
+            data["diagnosis_name"] = "Cây Trồng Khỏe Mạnh"
+            data["primary_disease"] = "Cây Trồng Khỏe Mạnh"
+            if isinstance(data.get("diagnosis"), dict):
+                data["diagnosis"]["primary_issue"] = "Cây Trồng Khỏe Mạnh"
+                data["diagnosis"]["category"] = "Không có"
+            data["model_version"] = "Hybrid-v2.5 (Gemini Grounding + MobileNetV3-48cls)"
+        elif valid_gemini_detections:
             # Ưu tiên tập hợp detections đa vùng từ Gemini Vision (có spatial_anchor và chẩn đoán độc lập cho từng vị trí)
             from common.yolo_detector.detector import normalize_and_constrain_detections
             default_diag = (
@@ -1393,7 +1484,8 @@ QUY TẮC NHẬN DIỆN & BOUNDING BOX (box_2d):
         data["plant_part_detected"] = organ_detected
         data["diagnosis_name"] = data.get("disease_name")
         data["primary_diagnosis"] = data.get("disease_name")
-        data["is_healthy"] = not bool(data.get("detected", False))
+        if data.get("diagnosis_status") != "invalid_image":
+            data["is_healthy"] = not bool(data.get("detected", False))
         data["visual_symptoms"] = (
             ", ".join(data.get("observed_symptoms", []))
             if data.get("observed_symptoms")

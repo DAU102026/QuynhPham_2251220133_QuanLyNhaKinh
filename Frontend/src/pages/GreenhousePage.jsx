@@ -8,7 +8,8 @@ import LocationPickerMap from "../components/common/LocationPickerMap";
 import Pagination, { paginateItems } from "../components/common/Pagination";
 import "./GreenhousePage.css";
 
-const GH_PAGE_SIZE = 10;
+const GH_PAGE_SIZE = 9;
+const BED_MAP_PAGE_SIZE = 12;
 
 const removeVietnameseTones = (str) => {
   if (!str) return "";
@@ -148,6 +149,8 @@ export default function GreenhousePage() {
   const [editTarget, setEditTarget] = useState(null); // { type, item }
   const [detailBed, setDetailBed] = useState(null); // Selected bed object for detail modal
   const [detailTab, setDetailTab] = useState("view"); // 'view' | 'edit'
+  const [bedPestHistory, setBedPestHistory] = useState([]);
+  const [bedPestLoading, setBedPestLoading] = useState(false);
   const [qrModalBed, setQrModalBed] = useState(null); // Bed object for QR printing
   const [formErrors, setFormErrors] = useState({});
   const [maintenanceModal, setMaintenanceModal] = useState({ open: false, greenhouse: null, reason: "" });
@@ -248,11 +251,11 @@ export default function GreenhousePage() {
 
     try {
       const [greenhouseData, bedData, cropData, cycleData, userData] = await Promise.all([
-        read("/greenhouse"),
-        read("/bed?limit=300"),
-        read("/crop?limit=200"),
-        read("/crop-cycle?limit=300"),
-        read("/user?limit=200"),
+        read("/greenhouse?limit=1000"),
+        read("/bed?limit=1000"),
+        read("/crop?limit=1000"),
+        read("/crop-cycle?limit=1000"),
+        read("/user?limit=1000"),
       ]);
 
       setGreenhouses(greenhouseData);
@@ -520,6 +523,17 @@ export default function GreenhousePage() {
     setDetailBed(bed);
     setSelectedBed(bed);
     setDetailTab("view");
+    const bId = bed?._id || bed?.id;
+    if (bId) {
+      setBedPestLoading(true);
+      api
+        .get(`/pest/?bed=${bId}`, { silent: true })
+        .then((res) => setBedPestHistory(res.data?.data || []))
+        .catch(() => setBedPestHistory([]))
+        .finally(() => setBedPestLoading(false));
+    } else {
+      setBedPestHistory([]);
+    }
     const isPlanted = bed.status === "planted";
     const activeCycle = isPlanted ? activeCyclesByBed[bed._id || bed.id] : null;
     const mergedCrops = getBedCrops(bed, activeCycle);
@@ -879,8 +893,10 @@ export default function GreenhousePage() {
         formData.append("size", form.size || "0");
         formData.append("soilType", form.soilType || "Loamy");
         if (form.substrateType) formData.append("substrateType", form.substrateType);
-        const effectiveGrowth = form.status === "planted" ? (form.growthStatus && form.growthStatus !== "none" ? form.growthStatus : "good") : "none";
-        formData.append("status", form.status || "empty");
+        const validBedStatuses = ["empty", "available", "planted", "occupied", "harvested", "under_renovation", "maintenance"];
+        const bedStatus = validBedStatuses.includes(form.status) ? form.status : "empty";
+        const effectiveGrowth = bedStatus === "planted" ? (form.growthStatus && form.growthStatus !== "none" ? form.growthStatus : "good") : "none";
+        formData.append("status", bedStatus);
         formData.append("growthStatus", effectiveGrowth);
         formData.append("pestStatus", form.pestStatus || "none");
         const res = await api.post("/bed", formData);
@@ -1301,7 +1317,7 @@ export default function GreenhousePage() {
       {/* ── BREADCRUMB EXPLORER HELPER ── */}
       {activeTab === "explorer" && (
         <div className="gh-breadcrumb-bar">
-          <span className="gh-crumb-item" onClick={() => { setSelectedGreenhouse(greenhouses[0] || null); setSelectedBed(null); }}>
+          <span className="gh-crumb-item" onClick={() => { setSelectedGreenhouse(null); setSelectedBed(null); setSearchQuery(""); }}>
             🏡 Tất cả Nhà kính
           </span>
           {selectedGreenhouse && (
@@ -1956,7 +1972,7 @@ export default function GreenhousePage() {
                 <p>Không tìm thấy luống đất nào phù hợp với bộ lọc.</p>
               </div>
             ) : (
-              paginateItems(filteredAllBeds, allBedsPage, GH_PAGE_SIZE).map((bed) => {
+              paginateItems(filteredAllBeds, allBedsPage, BED_MAP_PAGE_SIZE).map((bed) => {
                 const parentGH = greenhouses.find(
                   (gh) => (gh._id || gh.id) === (bed.greenhouse?._id || bed.greenhouse?.id || bed.greenhouse)
                 );
@@ -2189,7 +2205,7 @@ export default function GreenhousePage() {
             <Pagination
               currentPage={allBedsPage}
               totalItems={filteredAllBeds.length}
-              pageSize={GH_PAGE_SIZE}
+              pageSize={BED_MAP_PAGE_SIZE}
               onPageChange={setAllBedsPage}
               itemLabel="luống đất"
             />
@@ -2641,6 +2657,78 @@ export default function GreenhousePage() {
                               </div>
                             );
                           })()}
+
+                          {/* Lịch sử Sâu bệnh & Chẩn đoán AI của Luống */}
+                          <div className="gh-detail-section">
+                            <div className="gh-detail-section-header">
+                              <h4>🛡️ Lịch sử Sâu bệnh &amp; Chẩn đoán AI ({bedPestHistory.length})</h4>
+                            </div>
+                            {bedPestLoading ? (
+                              <div className="gh-detail-empty-crops">
+                                <p>Đang tải lịch sử chẩn đoán sâu bệnh...</p>
+                              </div>
+                            ) : bedPestHistory.length === 0 ? (
+                              <div className="gh-detail-empty-crops">
+                                <p>Chưa có lịch sử chẩn đoán sâu bệnh nào cho luống này.</p>
+                              </div>
+                            ) : (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "220px", overflowY: "auto" }}>
+                                {bedPestHistory.map((obs) => {
+                                  const sev = getPestStatusInfo(obs.severity);
+                                  const dtStr = obs.detectedDate || obs.createdAt;
+                                  return (
+                                    <div
+                                      key={obs._id || obs.id}
+                                      style={{
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "flex-start",
+                                        gap: "10px",
+                                        padding: "10px 12px",
+                                        borderRadius: "8px",
+                                        background: "#f8fafc",
+                                        border: "1px solid #e2e8f0"
+                                      }}
+                                    >
+                                      <div style={{ flex: 1 }}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                          <strong style={{ fontSize: "13px", color: "#0f172a" }}>
+                                            {obs.pestType || "Sâu bệnh chưa rõ"}
+                                          </strong>
+                                          <span
+                                            style={{
+                                              fontSize: "11px",
+                                              fontWeight: 600,
+                                              padding: "2px 8px",
+                                              borderRadius: "999px",
+                                              background: sev.bg,
+                                              color: sev.color,
+                                              border: `1px solid ${sev.border}`
+                                            }}
+                                          >
+                                            {sev.icon} {sev.label}
+                                          </span>
+                                        </div>
+                                        {obs.symptoms && (
+                                          <div style={{ fontSize: "12px", color: "#475569", marginTop: "4px" }}>
+                                            Triệu chứng: {obs.symptoms}
+                                          </div>
+                                        )}
+                                        {obs.treatment?.measure && (
+                                          <div style={{ fontSize: "12px", color: "#047857", marginTop: "2px" }}>
+                                            Phác đồ: {obs.treatment.measure}
+                                          </div>
+                                        )}
+                                      </div>
+                                      <span style={{ fontSize: "11px", color: "#64748b", whiteSpace: "nowrap" }}>
+                                        {dtStr ? new Date(dtStr).toLocaleString("vi-VN") : ""}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
 
                           {/* Bottom Action Links */}
                           <div className="gh-detail-quick-links">

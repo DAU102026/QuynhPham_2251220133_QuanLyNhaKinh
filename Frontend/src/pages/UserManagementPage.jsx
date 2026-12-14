@@ -128,7 +128,7 @@ export default function UserManagementPage() {
 
     try {
       const [usersRes, ghRes] = await Promise.all([
-        api.get("/user?limit=200"),
+        api.get("/user?limit=1000"),
         api.get("/greenhouse").catch(() => ({ data: { data: [] } })),
       ]);
 

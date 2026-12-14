@@ -198,7 +198,7 @@ function AppShell() {
         <p className="nav-label">Quy trình vận hành</p>
         <nav className="nav-links" onClick={() => setMobileMenuOpen(false)}>
           {/* Tổng quan vận hành */}
-          <NavLink to="/workspace">
+          <NavLink to="/workspace" end>
             <LayoutDashboard size={18} strokeWidth={2} className="nav-icon" />
             <span className="nav-text">Tổng quan vận hành</span>
           </NavLink>

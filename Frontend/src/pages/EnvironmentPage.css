@@ -538,3 +538,60 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── BẢNG LỊCH SỬ ĐO GẦN ĐÂY ── */
+.env-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.env-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  color: #1e293b;
+  min-width: 540px;
+}
+
+.env-table thead th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+  font-size: 12.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  padding: 11px 14px;
+  text-align: left;
+  border-bottom: 1.5px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.env-table tbody td {
+  padding: 10px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.env-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.env-table tbody tr:hover {
+  background: #f0fdf4;
+}
+
+.env-table-time {
+  font-size: 12.5px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.env-table-empty {
+  text-align: center;
+  padding: 24px 14px;
+  color: #94a3b8;
+}

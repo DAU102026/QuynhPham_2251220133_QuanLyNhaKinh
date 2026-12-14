@@ -13,6 +13,7 @@ import Pagination, { paginateItems } from "../components/common/Pagination";
 import "./CropCyclePage.css";
 
 const CROP_CYCLE_PAGE_SIZE = 10;
+const SEED_BATCH_PAGE_SIZE = 9;
 
 // Định dạng timestamp sang giờ:phút Ngày/Tháng/Năm (giờ Việt Nam +7)
 const formatTimestamp = (iso) => {
@@ -296,12 +297,12 @@ export default function CropCyclePage() {
       if (isInitial) setLoading(true);
       const [cycleRes, seedRes, ghRes, bedRes, cropRes, userRes] =
         await Promise.all([
-          api.get("/crop-cycle?limit=100", { silent: !isInitial }),
-          api.get("/seed-batch?limit=100", { silent: !isInitial }),
-          api.get("/greenhouse?limit=100", { silent: !isInitial }),
-          api.get("/bed?limit=100", { silent: !isInitial }),
-          api.get("/crop?limit=100", { silent: !isInitial }),
-          api.get("/user?limit=100", { silent: !isInitial }).catch(() => ({ data: { data: [] } })),
+          api.get("/crop-cycle?limit=1000", { silent: !isInitial }),
+          api.get("/seed-batch?limit=1000", { silent: !isInitial }),
+          api.get("/greenhouse?limit=1000", { silent: !isInitial }),
+          api.get("/bed?limit=1000", { silent: !isInitial }),
+          api.get("/crop?limit=1000", { silent: !isInitial }),
+          api.get("/user?limit=1000", { silent: !isInitial }).catch(() => ({ data: { data: [] } })),
         ]);
       setCycles(cycleRes.data?.data || []);
       setSeedBatches(seedRes.data?.data || []);
@@ -2320,7 +2321,13 @@ export default function CropCyclePage() {
       });
     }
 
-    const defaultSupervisor = user?._id || user?.id || "";
+    let storedUser = null;
+    try {
+      storedUser = JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      storedUser = null;
+    }
+    const defaultSupervisor = storedUser?._id || storedUser?.id || "";
 
     setHarvestModal({
       isOpen: true,
@@ -4202,7 +4209,7 @@ export default function CropCyclePage() {
       {/* ── 7. TAB 2: KHO LÔ HẠT GIỐNG ── */}
       {activeTab === "seeds" && (
         <div className="seed-card-grid">
-          {paginateItems(filteredSeeds, seedsPage, CROP_CYCLE_PAGE_SIZE).map((seed) => {
+          {paginateItems(filteredSeeds, seedsPage, SEED_BATCH_PAGE_SIZE).map((seed) => {
             const expInfo = getSeedExpiryInfo(seed);
             return (
               <div key={seed._id} className="seed-card">
@@ -4374,7 +4381,7 @@ export default function CropCyclePage() {
               <Pagination
                 currentPage={seedsPage}
                 totalItems={filteredSeeds.length}
-                pageSize={CROP_CYCLE_PAGE_SIZE}
+                pageSize={SEED_BATCH_PAGE_SIZE}
                 onPageChange={setSeedsPage}
                 itemLabel="lô hạt giống"
               />

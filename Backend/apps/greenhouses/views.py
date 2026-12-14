@@ -35,11 +35,11 @@ def greenhouse_list(request):
             qs = Greenhouse.objects()
 
         page = int(request.GET.get('page', 1))
-        limit = int(request.GET.get('limit', 10))
+        limit = int(request.GET.get('limit', 1000))
         offset = (page - 1) * limit
 
         total_count = qs.count()
-        greenhouses = qs.skip(offset).limit(limit)
+        greenhouses = qs.order_by('-createdAt').skip(offset).limit(limit)
 
         data = [mongo_to_dict(gh) for gh in greenhouses]
         return Response({

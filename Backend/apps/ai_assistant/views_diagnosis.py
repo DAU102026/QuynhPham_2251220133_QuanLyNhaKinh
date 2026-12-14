@@ -176,8 +176,15 @@ def diagnose_pest(request):
             treatment_dict = result.get('treatment', {})
             measure_str = treatment_dict.get('organic') or treatment_dict.get('chemical') or ''
 
+            gh_obj = None
+            if bed_obj and getattr(bed_obj, 'greenhouse', None):
+                gh_obj = bed_obj.greenhouse
+            elif crop_cycle_obj and getattr(crop_cycle_obj, 'greenhouse', None):
+                gh_obj = crop_cycle_obj.greenhouse
+
             obs = PestObservation(
                 bed=bed_obj,
+                greenhouse=gh_obj,
                 cropCycle=crop_cycle_obj,
                 pestType=result.get('disease_name', 'Sâu bệnh chưa rõ'),
                 severity=pest_severity,
@@ -199,6 +206,16 @@ def diagnose_pest(request):
             obs.save()
             saved_observation = mongo_to_dict(obs)
             broadcast("pest_created", saved_observation)
+
+            # Đồng bộ trạng thái sâu bệnh lên Luống canh tác liên kết
+            if bed_obj and not bool(result.get('is_healthy', False)):
+                try:
+                    bed_obj.pestStatus = pest_severity
+                    bed_obj.pestDetail = result.get('disease_name', 'Sâu bệnh chưa rõ')
+                    bed_obj.save()
+                    broadcast("bed_updated", mongo_to_dict(bed_obj))
+                except Exception as bed_err:
+                    logger.warning(f"[Diagnosis View] Không thể cập nhật pestStatus cho luống: {bed_err}")
 
             # Đẩy tác vụ tải ảnh Cloudinary vào luồng chạy ngầm
             if pending_cloudinary_bytes:
@@ -331,7 +348,7 @@ def diagnose_by_symptoms_only(request):
 @permission_classes([IsAuthenticatedMongoUser])
 def diagnose_history(request):
     """Lấy lịch sử các ca chẩn đoán AI đã lưu trong PestObservation."""
-    limit = min(max(int(request.GET.get('limit', 20)), 1), 100)
+    limit = min(max(int(request.GET.get('limit', 20)), 1), 1000)
     page = max(int(request.GET.get('page', 1)), 1)
     skip = (page - 1) * limit
     qs = PestObservation.objects().order_by('-detectedDate')

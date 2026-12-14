@@ -49,7 +49,7 @@ def pest_list(request):
 
         total_count = qs.count()
         page = max(1, int(query.get('page', 1)))
-        limit = max(1, min(100, int(query.get('limit', 20))))
+        limit = max(1, min(1000, int(query.get('limit', 20))))
         offset = (page - 1) * limit
         total_pages = max(1, (total_count + limit - 1) // limit) if limit > 0 else 1
 
