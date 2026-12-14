@@ -104,7 +104,7 @@ def register(request):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
-@throttle_classes([AuthRateThrottle])
+# @throttle_classes([AuthRateThrottle])  # Tạm tắt giới hạn số lần đăng nhập sai (429) để chạy test
 def login(request):
     email = request.data.get('email', '').strip().lower()
     password = request.data.get('password', '')

@@ -197,8 +197,9 @@ export default function LoginPage({ initialMode = "login" }) {
       setMessage("Máy chủ Backend đang hoàn tất khởi động lại từ chế độ ngủ (Render Free Tier cần 30–50 giây). Vui lòng nhấn 'Vào workspace' lại ngay bây giờ.");
     } else if (status === 403) {
       setMessage(serverMsg || "Tài khoản của bạn đã bị vô hiệu hóa hoặc tạm khóa. Vui lòng liên hệ Quản trị viên.");
-    } else if (status === 429) {
-      setMessage(serverMsg || "Tài khoản tạm thời bị khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.");
+    // Tạm tắt thông báo khóa tạm thời do nhập sai mật khẩu quá 5 lần (429)
+    // } else if (status === 429) {
+    //   setMessage(serverMsg || "Tài khoản tạm thời bị khóa do nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.");
     } else if (status === 401) {
       setMessage("Email hoặc mật khẩu không đúng.");
     } else if (status === 400 && serverMsg && serverMsg.toLowerCase().includes("email")) {

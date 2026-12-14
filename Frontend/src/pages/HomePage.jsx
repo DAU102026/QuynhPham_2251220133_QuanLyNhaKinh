@@ -201,7 +201,7 @@ export default function HomePage() {
 
         {/* Hộp tra cứu & Quét QR siêu tốc trên Banner */}
         <div className="home-banner-trace-box">
-          <div className="home-trace-title">
+          <div className="home-trace-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
             <span>🔍 TRUY XUẤT NGUỒN GỐC NHANH</span>
             <small style={{ color: "#e2e8f0", textTransform: "none" }}>{todayLabel}</small>
           </div>

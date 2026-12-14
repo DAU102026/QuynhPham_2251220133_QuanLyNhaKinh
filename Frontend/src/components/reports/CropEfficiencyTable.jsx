@@ -1,9 +1,17 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import Pagination, { paginateItems } from "../common/Pagination";
+
+const EFFICIENCY_PAGE_SIZE = 10;
 
 export default function CropEfficiencyTable({
   efficiencyList = [],
 }) {
   const [filterTier, setFilterTier] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [efficiencyList.length]);
 
   const filtered = efficiencyList.filter((item) => {
     if (filterTier === "all") return true;
@@ -26,28 +34,40 @@ export default function CropEfficiencyTable({
           <button
             type="button"
             className={`btn-tier ${filterTier === "all" ? "active" : ""}`}
-            onClick={() => setFilterTier("all")}
+            onClick={() => {
+              setFilterTier("all");
+              setCurrentPage(1);
+            }}
           >
             Tất cả vụ ({efficiencyList.length})
           </button>
           <button
             type="button"
             className={`btn-tier tier-exceeded ${filterTier === "exceeded" ? "active" : ""}`}
-            onClick={() => setFilterTier("exceeded")}
+            onClick={() => {
+              setFilterTier("exceeded");
+              setCurrentPage(1);
+            }}
           >
             Đạt / Vượt (≥100%)
           </button>
           <button
             type="button"
             className={`btn-tier tier-near ${filterTier === "near_target" ? "active" : ""}`}
-            onClick={() => setFilterTier("near_target")}
+            onClick={() => {
+              setFilterTier("near_target");
+              setCurrentPage(1);
+            }}
           >
             Gần đạt (80–99%)
           </button>
           <button
             type="button"
             className={`btn-tier tier-warn ${filterTier === "needs_monitoring" ? "active" : ""}`}
-            onClick={() => setFilterTier("needs_monitoring")}
+            onClick={() => {
+              setFilterTier("needs_monitoring");
+              setCurrentPage(1);
+            }}
           >
             Cần theo dõi (&lt;80%)
           </button>
@@ -75,7 +95,7 @@ export default function CropEfficiencyTable({
                 </td>
               </tr>
             ) : (
-              filtered.map((item) => (
+              paginateItems(filtered, currentPage, EFFICIENCY_PAGE_SIZE).map((item) => (
                 <tr key={item.id}>
                   <td className="font-semibold">{item.cycleName}</td>
                   <td>{item.crop}</td>
@@ -124,6 +144,13 @@ export default function CropEfficiencyTable({
           </tbody>
         </table>
       </div>
+      <Pagination
+        currentPage={currentPage}
+        totalItems={filtered.length}
+        pageSize={EFFICIENCY_PAGE_SIZE}
+        onPageChange={setCurrentPage}
+        itemLabel="vụ trồng"
+      />
     </section>
   );
 }

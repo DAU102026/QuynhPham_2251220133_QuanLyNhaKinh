@@ -119,7 +119,7 @@ export function SvgDonutChart({ data = [], totalLabel = "Tổng số", size = 22
 }
 
 // 2. BIỂU ĐỒ CỘT ĐƠN (BAR CHART)
-export function SvgBarChart({ data = [], height = 240, valueUnit = "vụ", color = "#16a34a" }) {
+export function SvgBarChart({ data = [], height = 240, valueUnit = "vụ", color = "#16a34a", visibleBars = null }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
 
   if (!data || data.length === 0) {
@@ -129,11 +129,21 @@ export function SvgBarChart({ data = [], height = 240, valueUnit = "vụ", color
   const maxVal = Math.max(...data.map(d => d.value || d.cyclesCount || d.yieldKg || 0), 1);
   const chartHeight = Math.max(height - 70, 150);
 
+  const isPagedSlide = Boolean(visibleBars && data.length > visibleBars);
   const minTrackWidth = data.length > 7 ? `${data.length * 56}px` : "100%";
+  const wrapStyle = isPagedSlide
+    ? {
+        width: `${(data.length / visibleBars) * 100}%`,
+        minWidth: `${data.length * 72}px`,
+        justifyContent: "flex-start",
+      }
+    : { minWidth: minTrackWidth };
+  const colStyle = isPagedSlide ? { flex: "1 1 0", minWidth: "56px", maxWidth: "none" } : undefined;
+  const labelStyle = isPagedSlide ? { maxWidth: "100%" } : undefined;
 
   return (
     <div className="bar-chart-container" style={{ minHeight: `${height}px` }}>
-      <div className="bar-chart-bars-wrap" style={{ minWidth: minTrackWidth }}>
+      <div className="bar-chart-bars-wrap" style={wrapStyle}>
         {data.map((item, idx) => {
           const val = item.value ?? item.cyclesCount ?? item.yieldKg ?? 0;
           const barHeight = Math.max((val / maxVal) * chartHeight, 6);
@@ -145,6 +155,7 @@ export function SvgBarChart({ data = [], height = 240, valueUnit = "vụ", color
             <div
               key={idx}
               className="bar-column"
+              style={colStyle}
               onMouseEnter={() => setHoveredIdx(idx)}
               onMouseLeave={() => setHoveredIdx(null)}
             >
@@ -167,7 +178,7 @@ export function SvgBarChart({ data = [], height = 240, valueUnit = "vụ", color
               </div>
 
               {/* Nhãn bên dưới cột */}
-              <span className="bar-label" title={label}>{label}</span>
+              <span className="bar-label" style={labelStyle} title={label}>{label}</span>
               <span className="bar-sub-val">{val} {valueUnit}</span>
             </div>
           );

@@ -12,7 +12,7 @@ import MultiBedAllocationTable from "../components/crop/MultiBedAllocationTable"
 import Pagination, { paginateItems } from "../components/common/Pagination";
 import "./CropCyclePage.css";
 
-const CROP_CYCLE_PAGE_SIZE = 10;
+const CROP_CYCLE_PAGE_SIZE = 9;
 
 // Định dạng timestamp sang giờ:phút Ngày/Tháng/Năm (giờ Việt Nam +7)
 const formatTimestamp = (iso) => {
@@ -2320,7 +2320,13 @@ export default function CropCyclePage() {
       });
     }
 
-    const defaultSupervisor = user?._id || user?.id || "";
+    let storedUser = null;
+    try {
+      storedUser = JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      storedUser = null;
+    }
+    const defaultSupervisor = storedUser?._id || storedUser?.id || "";
 
     setHarvestModal({
       isOpen: true,

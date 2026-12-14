@@ -8,7 +8,7 @@ import LocationPickerMap from "../components/common/LocationPickerMap";
 import Pagination, { paginateItems } from "../components/common/Pagination";
 import "./GreenhousePage.css";
 
-const GH_PAGE_SIZE = 10;
+const GH_PAGE_SIZE = 9;
 
 const removeVietnameseTones = (str) => {
   if (!str) return "";
@@ -248,7 +248,7 @@ export default function GreenhousePage() {
 
     try {
       const [greenhouseData, bedData, cropData, cycleData, userData] = await Promise.all([
-        read("/greenhouse"),
+        read("/greenhouse?limit=1000"),
         read("/bed?limit=300"),
         read("/crop?limit=200"),
         read("/crop-cycle?limit=300"),
@@ -879,8 +879,10 @@ export default function GreenhousePage() {
         formData.append("size", form.size || "0");
         formData.append("soilType", form.soilType || "Loamy");
         if (form.substrateType) formData.append("substrateType", form.substrateType);
-        const effectiveGrowth = form.status === "planted" ? (form.growthStatus && form.growthStatus !== "none" ? form.growthStatus : "good") : "none";
-        formData.append("status", form.status || "empty");
+        const validBedStatuses = ["empty", "available", "planted", "occupied", "harvested", "under_renovation", "maintenance"];
+        const bedStatus = validBedStatuses.includes(form.status) ? form.status : "empty";
+        const effectiveGrowth = bedStatus === "planted" ? (form.growthStatus && form.growthStatus !== "none" ? form.growthStatus : "good") : "none";
+        formData.append("status", bedStatus);
         formData.append("growthStatus", effectiveGrowth);
         formData.append("pestStatus", form.pestStatus || "none");
         const res = await api.post("/bed", formData);
@@ -1301,7 +1303,7 @@ export default function GreenhousePage() {
       {/* ── BREADCRUMB EXPLORER HELPER ── */}
       {activeTab === "explorer" && (
         <div className="gh-breadcrumb-bar">
-          <span className="gh-crumb-item" onClick={() => { setSelectedGreenhouse(greenhouses[0] || null); setSelectedBed(null); }}>
+          <span className="gh-crumb-item" onClick={() => { setSelectedGreenhouse(null); setSelectedBed(null); setSearchQuery(""); }}>
             🏡 Tất cả Nhà kính
           </span>
           {selectedGreenhouse && (
